@@ -37,10 +37,11 @@ import yaml
 from agentic_chaos_security import faults as fault_lib
 from agentic_chaos_security import probes as probe_lib
 from agentic_chaos_security.experiment import Experiment
-from agentic_chaos_security.schema import API_VERSION, ValidationError, validate
+from agentic_chaos_security.runtime import Budget
+from agentic_chaos_security.schema import API_VERSION, FAULT_OPTIONS, ValidationError, validate
 
 __all__ = ["API_VERSION", "ValidationError", "expand", "from_dict", "load", "load_proxy_config", "read", "resolve"]
-_FAULT_KEYS = {"target", "point", "probability", "after_calls", "max_injections"}
+_FAULT_KEYS = set(FAULT_OPTIONS)
 
 
 def resolve(entrypoint: str) -> Callable[..., Any]:
@@ -112,6 +113,8 @@ def from_dict(doc: Any, *, entrypoint: str | None = None, runs: int | None = Non
         pass_rate=float(spec.get("pass_rate", 1.0)),
         confidence=float(spec.get("confidence", 0.95)),
         require_confidence=bool(spec.get("require_confidence", False)),
+        concurrency=spec.get("concurrency", 1),
+        budget=Budget(**spec["budget"]) if spec.get("budget") else None,
     )
 
 

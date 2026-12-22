@@ -3,17 +3,27 @@
 import asyncio
 import json
 import shutil
+import subprocess
 import sys
 
 import pytest
 
 mcp = pytest.importorskip("mcp")
 
+
+def node_major() -> int:
+    node = shutil.which("node")
+    if node is None or shutil.which("npx") is None:
+        return 0
+    return int(subprocess.run([node, "--version"], capture_output=True, text=True).stdout.lstrip("v").split(".")[0])
+
+
 pytestmark = [
     pytest.mark.interop,
-    pytest.mark.skipif(shutil.which("npx") is None, reason="needs Node.js / npx"),
+    pytest.mark.skipif(node_major() < 24, reason="the reference server needs Node.js 24 and npx"),
 ]
-PACKAGE = "@modelcontextprotocol/server-everything"
+# without @latest, npx silently uses an old release from its cache
+PACKAGE = "@modelcontextprotocol/server-everything@latest"
 
 
 @pytest.mark.parametrize("mode", ["legacy", "auto"])

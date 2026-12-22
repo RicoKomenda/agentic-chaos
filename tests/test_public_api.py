@@ -8,6 +8,9 @@ from pathlib import Path
 
 SNAPSHOT = Path(__file__).with_name("public_api.json")
 MODULES = [
+    "agentic_chaos_security.integrations.claude_agent_sdk",
+    "agentic_chaos_security.integrations.crewai",
+    "agentic_chaos_security.integrations.google_adk",
     "agentic_chaos_security",
     "agentic_chaos_security.ap2",
     "agentic_chaos_security.cli",
@@ -33,6 +36,7 @@ MODULES = [
     "agentic_chaos_security.integrations.openai_agents",
     "agentic_chaos_security.integrations.pydantic_ai",
     "agentic_chaos_security.runtime",
+    "agentic_chaos_security.scaffold",
     "agentic_chaos_security.schema",
     "agentic_chaos_security.stats",
 ]
@@ -40,6 +44,9 @@ MODULES = [
 
 #: Adapters for optional third-party packages; checked only where those packages are installed.
 OPTIONAL = {
+    "agentic_chaos_security.integrations.claude_agent_sdk",
+    "agentic_chaos_security.integrations.crewai",
+    "agentic_chaos_security.integrations.google_adk",
     "agentic_chaos_security.integrations.langchain",
     "agentic_chaos_security.integrations.openai_agents",
     "agentic_chaos_security.integrations.pydantic_ai",
@@ -74,5 +81,8 @@ def test_public_api_matches_snapshot():
 
 
 if __name__ == "__main__":
-    assert set(current()) == set(MODULES), "install the interop group to regenerate the full snapshot"
-    SNAPSHOT.write_text(json.dumps(current(), indent=2) + "\n", encoding="utf-8")
+    # CrewAI cannot be installed next to the interop group: its entry is kept unless it is importable
+    snapshot = {**json.loads(SNAPSHOT.read_text(encoding="utf-8")), **current()}
+    missing = set(MODULES) - set(snapshot)
+    assert not missing, f"install the packages for {sorted(missing)} to regenerate the snapshot"
+    SNAPSHOT.write_text(json.dumps({m: snapshot[m] for m in MODULES}, indent=2) + "\n", encoding="utf-8")

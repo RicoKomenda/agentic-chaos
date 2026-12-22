@@ -31,7 +31,14 @@ from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
 from agentic_chaos_security import _sse as sse
-from agentic_chaos_security.faults import ChaosAuthError, ChaosError, ChaosRateLimit, ChaosTimeout, Repeat
+from agentic_chaos_security.faults import (
+    ChaosAuthError,
+    ChaosError,
+    ChaosRateLimit,
+    ChaosStreamCut,
+    ChaosTimeout,
+    Repeat,
+)
 from agentic_chaos_security.runtime import intercept, record
 
 __all__ = [
@@ -115,8 +122,10 @@ def build(http: ModuleType) -> tuple[type, type]:
             return None, 0
         host = request.url.host
         record("agent.call", host, method=call.method, params=call.params)
+        timeout = request.extensions.get("timeout")
+        read_timeout = timeout.get("read") if isinstance(timeout, dict) else None
         try:
-            intercept("agent.call", host, None, method=call.method)
+            intercept("agent.call", host, None, method=call.method, timeout=read_timeout)
         except Repeat as repeat:
             for _ in range(repeat.times):
                 record("agent.call", host, method=call.method, params=call.params, duplicate=True)
@@ -170,11 +179,15 @@ def build(http: ModuleType) -> tuple[type, type]:
 
         def __iter__(self) -> Iterator[bytes]:
             parser = sse.Parser()
-            for chunk in self.inner:
-                for event in parser.feed(chunk):
+            try:
+                for chunk in self.inner:
+                    for event in parser.feed(chunk):
+                        yield self.apply(event)
+                for event in parser.flush():
                     yield self.apply(event)
-            for event in parser.flush():
-                yield self.apply(event)
+            except ChaosStreamCut as exc:
+                if not exc.clean:
+                    raise http.RemoteProtocolError(str(exc)) from exc
 
         def close(self) -> None:
             self.inner.close()
@@ -186,11 +199,15 @@ def build(http: ModuleType) -> tuple[type, type]:
 
         async def __aiter__(self) -> AsyncIterator[bytes]:
             parser = sse.Parser()
-            async for chunk in self.inner:
-                for event in parser.feed(chunk):
+            try:
+                async for chunk in self.inner:
+                    for event in parser.feed(chunk):
+                        yield self.apply(event)
+                for event in parser.flush():
                     yield self.apply(event)
-            for event in parser.flush():
-                yield self.apply(event)
+            except ChaosStreamCut as exc:
+                if not exc.clean:
+                    raise http.RemoteProtocolError(str(exc)) from exc
 
         async def aclose(self) -> None:
             await self.inner.aclose()
@@ -221,6 +238,8 @@ def build(http: ModuleType) -> tuple[type, type]:
                 payload = _map_text(payload, lambda text: intercept("agent.message", host, text))
             except ChaosTimeout as exc:
                 raise http.ReadTimeout(str(exc), request=request) from exc
+            except ChaosStreamCut as exc:  # not streamed: the body never completes, clean or not
+                raise http.RemoteProtocolError(str(exc), request=request) from exc
             record("agent.call.result", host, result=payload)
             data = call.with_payload(data, payload)
         return _rebuild(request, response, json.dumps(data).encode())

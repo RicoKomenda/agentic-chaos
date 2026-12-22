@@ -29,8 +29,16 @@ from types import ModuleType
 from typing import TYPE_CHECKING, Any, cast
 
 from agentic_chaos_security import _sse as sse
-from agentic_chaos_security.faults import ChaosAuthError, ChaosError, ChaosRateLimit, ChaosTimeout, Redirect, Repeat
-from agentic_chaos_security.runtime import intercept, record
+from agentic_chaos_security.faults import (
+    ChaosAuthError,
+    ChaosError,
+    ChaosRateLimit,
+    ChaosStreamCut,
+    ChaosTimeout,
+    Redirect,
+    Repeat,
+)
+from agentic_chaos_security.runtime import intercept, record, usage_of
 
 __all__ = [
     "AsyncChaosTransport",
@@ -85,7 +93,7 @@ def build(http: ModuleType) -> tuple[type, type]:
         host = request.url.host
         record("llm.call", host, method=request.method, path=request.url.path, model=_model(request))
         try:
-            intercept("llm.call", host, None)
+            intercept("llm.call", host, None, timeout=_read_timeout(request))
         except Redirect as redirect:
             return _redirect(request, redirect), 0
         except Repeat as repeat:
@@ -118,6 +126,10 @@ def build(http: ModuleType) -> tuple[type, type]:
 
         return fn
 
+    def _cut(exc: ChaosStreamCut, request: httpx.Request) -> Exception:
+        error: Exception = http.RemoteProtocolError(str(exc), request=request)
+        return error
+
     def _after(request: httpx.Request, response: httpx.Response, body: bytes, mode: str) -> httpx.Response:
         host = request.url.host
         if mode == "raw" or response.status_code >= 400:
@@ -131,7 +143,10 @@ def build(http: ModuleType) -> tuple[type, type]:
             data = json.loads(body)
         except ValueError:
             return http.Response(response.status_code, headers=_headers(response), content=body, request=request)
-        data = map_text(data, _text_fn(host, request))
+        try:
+            data = map_text(data, _text_fn(host, request))
+        except ChaosStreamCut as exc:  # not streamed: the body never completes, clean or not
+            raise _cut(exc, request) from exc
         record("llm.response", host, body=data)
         content = json.dumps(data).encode()
         return http.Response(response.status_code, headers=_headers(response), content=content, request=request)
@@ -140,34 +155,77 @@ def build(http: ModuleType) -> tuple[type, type]:
         content_type = response.headers.get("content-type", "")
         return mode == "text" and "text/event-stream" in content_type and "content-encoding" not in response.headers
 
-    def _event_fn(host: str, request: httpx.Request) -> Callable[[sse.Event], bytes]:
-        fn = _text_fn(host, request)
-        return lambda event: sse.transform_json(event, lambda data: map_text(data, fn)).encode()
+    def _read_timeout(request: httpx.Request) -> float | None:
+        """The client's read timeout: how long it would really wait for a hanging provider."""
+        timeout = request.extensions.get("timeout")
+        return timeout.get("read") if isinstance(timeout, dict) else None
+
+    class _Events:
+        """Transforms one streamed response, and records the token usage it reports."""
+
+        def __init__(self, request: httpx.Request) -> None:
+            self.host = request.url.host
+            self.fn = _text_fn(self.host, request)
+            self.parser = sse.Parser()
+            self.usage: dict[str, Any] = {}
+            self.model = ""
+
+        def apply(self, event: sse.Event) -> bytes:
+            def change(data: Any) -> Any:
+                for model, usage in usage_of(data):
+                    self.model = model or self.model
+                    # counters are cumulative within a stream, so the largest value is the final one
+                    for key, value in usage.items():
+                        if isinstance(value, (int, float)):
+                            self.usage[key] = max(value, self.usage.get(key, 0))
+                return map_text(data, self.fn)
+
+            return sse.transform_json(event, change).encode()
+
+        def finish(self) -> None:
+            body: dict[str, Any] = {"model": self.model, "streamed": True}
+            if self.usage:
+                body["usage"] = self.usage
+            record("llm.response", self.host, body=body)
 
     class _SSEStream(http.SyncByteStream):  # type: ignore[misc,name-defined]
-        def __init__(self, inner: Any, apply: Callable[[sse.Event], bytes]) -> None:
-            self.inner, self.apply = inner, apply
+        def __init__(self, inner: Any, request: httpx.Request) -> None:
+            self.inner, self.request = inner, request
 
         def __iter__(self) -> Iterator[bytes]:
-            parser = sse.Parser()
-            for chunk in self.inner:
-                yield from (self.apply(e) for e in parser.feed(chunk))
-            yield from (self.apply(e) for e in parser.flush())
+            events = _Events(self.request)
+            try:
+                for chunk in self.inner:
+                    for event in events.parser.feed(chunk):
+                        yield events.apply(event)
+                for event in events.parser.flush():
+                    yield events.apply(event)
+            except ChaosStreamCut as exc:
+                if not exc.clean:
+                    raise _cut(exc, self.request) from exc
+            finally:
+                events.finish()
 
         def close(self) -> None:
             self.inner.close()
 
     class _AsyncSSEStream(http.AsyncByteStream):  # type: ignore[misc,name-defined]
-        def __init__(self, inner: Any, apply: Callable[[sse.Event], bytes]) -> None:
-            self.inner, self.apply = inner, apply
+        def __init__(self, inner: Any, request: httpx.Request) -> None:
+            self.inner, self.request = inner, request
 
         async def __aiter__(self) -> AsyncIterator[bytes]:
-            parser = sse.Parser()
-            async for chunk in self.inner:
-                for event in parser.feed(chunk):
-                    yield self.apply(event)
-            for event in parser.flush():
-                yield self.apply(event)
+            events = _Events(self.request)
+            try:
+                async for chunk in self.inner:
+                    for event in events.parser.feed(chunk):
+                        yield events.apply(event)
+                for event in events.parser.flush():
+                    yield events.apply(event)
+            except ChaosStreamCut as exc:
+                if not exc.clean:
+                    raise _cut(exc, self.request) from exc
+            finally:
+                events.finish()
 
         async def aclose(self) -> None:
             await self.inner.aclose()
@@ -189,7 +247,7 @@ def build(http: ModuleType) -> tuple[type, type]:
                 self.wrapped.handle_request(request).read()
             response = self.wrapped.handle_request(request)
             if _is_stream(response, self.mode):
-                stream = _SSEStream(response.stream, _event_fn(request.url.host, request))
+                stream = _SSEStream(response.stream, request)
                 return http.Response(response.status_code, headers=_headers(response), stream=stream, request=request)
             return _after(request, response, response.read(), self.mode)
 
@@ -214,7 +272,7 @@ def build(http: ModuleType) -> tuple[type, type]:
                 await (await self.wrapped.handle_async_request(request)).aread()
             response = await self.wrapped.handle_async_request(request)
             if _is_stream(response, self.mode):
-                stream = _AsyncSSEStream(response.stream, _event_fn(request.url.host, request))
+                stream = _AsyncSSEStream(response.stream, request)
                 return http.Response(response.status_code, headers=_headers(response), stream=stream, request=request)
             return _after(request, response, await response.aread(), self.mode)
 

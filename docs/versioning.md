@@ -33,8 +33,13 @@ Changes that can flip a verdict on an unchanged experiment are treated as breaki
 thresholds, how pass rates are judged, how faults select calls, what a probe counts. Seeded runs make such
 changes visible: the same file, seed and target give the same verdict across patch and minor releases.
 
+**Exception: missed leaks.** A probe that reports a security invariant as intact although it was violated is a
+security bug, and fixing it may turn *held* into *weakness found* in a minor release. Such fixes are listed under
+"Security" in the CHANGELOG, with a way to restore the old behaviour. In 1.1 this applies to `canary_not_leaked` and
+`blast_radius`, which now recognise transformed canaries (`exact: true` restores plain matching).
+
 ## Interop
 
-Third-party SDKs are not pinned (see [interop.md](interop.md)). When an SDK changes its wire behaviour,
+New SDK releases are tested weekly (see [interop.md](interop.md)). When an SDK changes its wire behaviour,
 Agentic Chaos adds support in a minor release and keeps supporting the previous behaviour while it is in
 common use.

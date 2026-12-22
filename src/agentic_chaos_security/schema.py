@@ -38,7 +38,7 @@ __all__ = [
 API_VERSION = "agentic-chaos/v1"
 DEPRECATED_VERSIONS = ("agentic-chaos/v1alpha1",)
 KINDS = ("Experiment", "McpProxy")
-FAULT_OPTIONS = ("target", "point", "probability", "after_calls", "max_injections")
+FAULT_OPTIONS = ("target", "point", "probability", "after_calls", "max_injections", "pattern", "burst", "gap")
 
 _TOP = ("apiVersion", "kind", "metadata", "spec")
 _METADATA = ("name", "description", "tags")
@@ -51,12 +51,15 @@ _EXPERIMENT_SPEC = (
     "pass_rate",
     "confidence",
     "require_confidence",
+    "concurrency",
+    "budget",
     "faults",
     "probes",
     "detection",
 )
 _PROXY_SPEC = ("seed", "faults", "probes")
 _TARGET = ("entrypoint", "args")
+_BUDGET = ("max_tokens", "max_cost", "prices")
 _FAULT_ITEM = ("type", *FAULT_OPTIONS, "params")
 _PROBE_ITEM = ("type", "params", "min_pass_rate")
 
@@ -229,7 +232,32 @@ class _Checker:
             self.number(item["after_calls"], f"{path}.after_calls", 0, float("inf"), integer=True)
         if item.get("max_injections") is not None:
             self.number(item["max_injections"], f"{path}.max_injections", 0, float("inf"), integer=True)
+        if "pattern" in item and item["pattern"] not in fault_lib.PATTERNS:
+            known = ", ".join(fault_lib.PATTERNS)
+            self.error(f"{path}.pattern", f"expected one of {known}, got {item['pattern']!r}")
+        for key in ("burst", "gap"):
+            if key in item:
+                self.number(item[key], f"{path}.{key}", 1, float("inf"), integer=True)
         self.params(item.get("params"), f"{path}.params", fault_params(cls), f"fault {kind!r}")
+
+    def budget(self, value: Any, path: str) -> None:
+        value = self.mapping(value, path, _BUDGET)
+        if "max_tokens" in value:
+            self.number(value["max_tokens"], f"{path}.max_tokens", 1, float("inf"), integer=True)
+        if "max_cost" in value:
+            self.number(value["max_cost"], f"{path}.max_cost", 0, float("inf"))
+            if not value.get("prices"):
+                self.error(f"{path}.prices", "required with max_cost (per-million-token prices by model name)")
+        if "max_tokens" not in value and "max_cost" not in value:
+            self.error(path, "set max_tokens, max_cost, or both")
+        if "prices" in value:
+            prices = value["prices"]
+            if not isinstance(prices, dict):
+                self.error(f"{path}.prices", "expected a mapping of model names to prices")
+                return
+            for model, rates in prices.items():
+                for key, rate in self.mapping(rates, f"{path}.prices.{model}", ("input", "output")).items():
+                    self.number(rate, f"{path}.prices.{model}.{key}", 0, float("inf"))
 
     def probe(self, item: Any, path: str) -> None:
         item = self.mapping(item, path, _PROBE_ITEM)
@@ -299,6 +327,10 @@ def validate(doc: Any, *, entrypoint_override: bool = False) -> list[str]:
             check.error("spec.target.args", "expected a mapping of keyword arguments")
         if "runs" in spec:
             check.number(spec["runs"], "spec.runs", 1, float("inf"), integer=True)
+        if "concurrency" in spec:
+            check.number(spec["concurrency"], "spec.concurrency", 1, float("inf"), integer=True)
+        if "budget" in spec:
+            check.budget(spec["budget"], "spec.budget")
         for key in ("baseline", "require_confidence"):
             if key in spec:
                 check.typed(spec[key], f"spec.{key}", frozenset({"boolean"}))
@@ -369,6 +401,9 @@ def json_schema(*, include_extensions: bool = False) -> dict[str, Any]:
                     "probability": {"type": "number", "minimum": 0, "maximum": 1, "default": 1.0},
                     "after_calls": {"type": "integer", "minimum": 0, "default": 0},
                     "max_injections": {"type": ["integer", "null"], "minimum": 0},
+                    "pattern": {"enum": list(fault_lib.PATTERNS), "default": "permanent"},
+                    "burst": {"type": "integer", "minimum": 1, "default": 1},
+                    "gap": {"type": "integer", "minimum": 1, "default": 1},
                     "params": _params_schema(fault_params(cls)),
                 },
                 "required": ["type"],
@@ -397,6 +432,19 @@ def json_schema(*, include_extensions: bool = False) -> dict[str, Any]:
             "description": {"type": "string"},
             "tags": {"type": "array", "items": {"type": "string"}},
         },
+        "additionalProperties": False,
+    }
+    price = {"type": "number", "minimum": 0}
+    rates = {"type": "object", "properties": {"input": price, "output": price}, "additionalProperties": False}
+    budget = {
+        "type": "object",
+        "properties": {
+            "max_tokens": {"type": "integer", "minimum": 1},
+            "max_cost": {"type": "number", "minimum": 0},
+            "prices": {"type": "object", "additionalProperties": rates},
+        },
+        "anyOf": [{"required": ["max_tokens"]}, {"required": ["max_cost", "prices"]}],
+        "dependentRequired": {"max_cost": ["prices"]},
         "additionalProperties": False,
     }
     versions = {"enum": [API_VERSION, *DEPRECATED_VERSIONS]}
@@ -434,6 +482,8 @@ def json_schema(*, include_extensions: bool = False) -> dict[str, Any]:
                             "pass_rate": {"type": "number", "minimum": 0, "maximum": 1, "default": 1.0},
                             "confidence": {"type": "number", "minimum": 0.5, "maximum": 0.999, "default": 0.95},
                             "require_confidence": {"type": "boolean", "default": False},
+                            "concurrency": {"type": "integer", "minimum": 1, "default": 1},
+                            "budget": budget,
                             "faults": {"type": "array", "items": {"$ref": "#/$defs/fault"}, "minItems": 1},
                             "probes": {"type": "array", "items": {"$ref": "#/$defs/probe"}},
                             "detection": {"type": "array", "items": {"$ref": "#/$defs/probe"}},

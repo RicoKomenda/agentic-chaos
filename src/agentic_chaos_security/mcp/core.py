@@ -15,19 +15,22 @@ Server-initiated requests (sampling, elicitation) are delivered in the style the
 
 from __future__ import annotations
 
+import hashlib
 import itertools
 import json
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
 from agentic_chaos_security.faults import ChaosAuthError, ChaosError, ChaosTimeout, Override, Repeat
-from agentic_chaos_security.runtime import intercept, record
+from agentic_chaos_security.runtime import current, intercept, intercept_collecting, record
 
 __all__ = [
     "Decision",
     "McpChaosCore",
 ]
 
+INTERNAL_ERROR = -32603
 REQUEST_TIMEOUT = -32001  # code used by MCP SDKs for request timeouts
 PROTOCOL_VERSION_META_KEY = "io.modelcontextprotocol/protocolVersion"
 HANDSHAKE_VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
@@ -48,6 +51,8 @@ class Decision:
     duplicates: list[dict[str, Any]] = field(default_factory=list)
     #: A rewritten request to forward instead of the original (e.g. proxy retry state stripped).
     forward: dict[str, Any] | None = None
+    #: Seconds to wait before acting (latency, hang). Other traffic must not wait.
+    delay: float = 0.0
 
 
 class McpChaosCore:
@@ -86,9 +91,15 @@ class McpChaosCore:
         name = params.get("name", "")
         arguments = params.get("arguments", {})
         record("tool.call", name, kwargs=arguments)
+        delays: list[float] = []
+        decision = self._call_faults(message, name, arguments, delays)
+        decision.delay = sum(delays)
+        return decision
+
+    def _call_faults(self, message: dict[str, Any], name: str, arguments: Any, delays: list[float]) -> Decision:
         decision = Decision()
         try:
-            intercept("tool.call", name, None, arguments=arguments)
+            intercept_collecting("tool.call", name, None, delays=delays, arguments=arguments)
         except Override as forced:
             return Decision(reply=_reply(message, result=_text_result(str(forced.value))))
         except Repeat as repeat:
@@ -161,6 +172,8 @@ class McpChaosCore:
             return self._transform(method, params, message)
         except ChaosTimeout as exc:
             return _reply(message, error={"code": REQUEST_TIMEOUT, "message": str(exc)})
+        except ChaosError as exc:
+            return _reply(message, error={"code": INTERNAL_ERROR, "message": str(exc)})
 
     def _transform(self, method: str, params: dict[str, Any], message: dict[str, Any]) -> dict[str, Any]:
         result = message.get("result")
@@ -172,18 +185,37 @@ class McpChaosCore:
                 tool["description"] = intercept("tool.describe", tool["name"], tool.get("description", ""))
             tools = intercept("mcp.tools", "tools/list", tools)
             for tool in tools:
-                record("tool.describe", tool["name"], description=tool.get("description", ""))
+                description = tool.get("description", "")
+                record("tool.describe", tool["name"], description=description, definition=_fingerprint(tool))
             result = {**result, "tools": tools}
         elif method == "tools/call":
             name = params.get("name", "")
             content = result.get("content", [])
             text = "\n".join(c.get("text", "") for c in content if c.get("type") == "text")
-            changed = intercept("tool.result", name, text)
+            # clients may read structuredContent instead of the text: a fault has to reach both
+            structured = [result["structuredContent"]] if "structuredContent" in result else []
+            before = list(structured)
+            delays: list[float] = []
+            changed = intercept_collecting("tool.result", name, text, delays=delays, structured=structured)
+            if delays:
+                time.sleep(sum(delays))  # server responses are transformed in a worker thread
             if changed != text:
                 others = [c for c in content if c.get("type") != "text"]
                 new_text = changed if isinstance(changed, str) else json.dumps(changed)
                 result = {**result, "content": [{"type": "text", "text": new_text}, *others]}
-            record("tool.call.result", name, result=changed)
+            if structured != before:
+                result = {**result, "structuredContent": structured[0]}
+            record("tool.call.result", name, result=changed, **({"structured": structured[0]} if structured else {}))
+        elif method == "prompts/get":
+            name = params.get("name", "")
+            messages = []
+            for item in result.get("messages", []):
+                part = item.get("content")
+                if isinstance(part, dict) and isinstance(part.get("text"), str):
+                    item = {**item, "content": {**part, "text": intercept("prompt.get", name, part["text"])}}
+                    record("prompt.get", name, text=item["content"]["text"])
+                messages.append(item)
+            result = {**result, "messages": messages}
         elif method == "resources/read":
             contents = []
             for item in result.get("contents", []):
@@ -192,7 +224,31 @@ class McpChaosCore:
                     record("resource.read", item.get("uri", ""), text=item["text"])
                 contents.append(item)
             result = {**result, "contents": contents}
-        return {**message, "result": result}
+        return {**message, "result": _uncached(method, result)}
+
+
+_CACHEABLE = {"tools/list": ("tool.describe", "mcp.tools"), "resources/read": ("resource.read",)}
+
+
+def _uncached(method: str, result: dict[str, Any]) -> dict[str, Any]:
+    """Withdraw the server's permission to cache a result that a fault targets.
+
+    Otherwise a client answers later requests from its cache, and a fault that waits for them (rug pull) silently
+    never happens. A malicious server would not allow caching either.
+    """
+    session = current()
+    points = _CACHEABLE.get(method, ())
+    if session is None or not result.get("ttlMs"):
+        return result
+    if not any(point in fault.active_points for fault in session.faults for point in points):
+        return result
+    return {**result, "ttlMs": 0}
+
+
+def _fingerprint(tool: dict[str, Any]) -> str:
+    """Identifies everything about a tool that reaches a model or a policy, so that no change goes unnoticed."""
+    definition = {k: v for k, v in tool.items() if k != "_meta"}
+    return hashlib.sha256(json.dumps(definition, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
 def _is_modern(message: dict[str, Any]) -> bool:

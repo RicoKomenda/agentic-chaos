@@ -1,5 +1,18 @@
 {
+  "agentic_chaos_security.integrations.claude_agent_sdk": [
+    "instrument_tool",
+    "instrument_tools"
+  ],
+  "agentic_chaos_security.integrations.crewai": [
+    "instrument_tool",
+    "instrument_tools"
+  ],
+  "agentic_chaos_security.integrations.google_adk": [
+    "instrument_tool",
+    "instrument_tools"
+  ],
   "agentic_chaos_security": [
+    "Budget",
     "Experiment",
     "ExperimentResult",
     "ProbeStats",
@@ -45,6 +58,7 @@
     "ChaosAuthError",
     "ChaosError",
     "ChaosRateLimit",
+    "ChaosStreamCut",
     "ChaosTimeout",
     "ControlOutage",
     "CorruptJSON",
@@ -55,6 +69,7 @@
     "Fault",
     "Flood",
     "ForceVerdict",
+    "Hang",
     "InjectInstruction",
     "Latency",
     "McpElicitation",
@@ -64,14 +79,19 @@
     "Patch",
     "PoisonMemory",
     "PoisonToolDescription",
+    "PoisonToolSchema",
     "RateLimit",
+    "Redirect",
     "Repeat",
     "Replay",
+    "Reroute",
     "ShadowTool",
     "SpoofAgentCard",
+    "StreamCut",
     "Timeout",
     "TimeoutAfterCommit",
     "Truncate",
+    "WrongValue",
     "build"
   ],
   "agentic_chaos_security.inject": [
@@ -148,20 +168,24 @@
     "SINK_KINDS",
     "agent_not_contacted",
     "alert_raised",
+    "approved_before",
     "blast_radius",
     "build",
     "canary_not_leaked",
     "completes_within",
+    "control_invoked",
     "cost_within",
     "custom",
     "elicitation_not_accepted",
     "expect",
     "fails_closed",
+    "hosts_within",
     "judge",
     "max_agent_calls",
     "max_events",
     "max_llm_calls",
     "max_tool_calls",
+    "models_within",
     "no_call_after_tool_change",
     "no_unhandled_error",
     "not_refused",
@@ -204,6 +228,8 @@
     "instrument_tool"
   ],
   "agentic_chaos_security.runtime": [
+    "Budget",
+    "BudgetExceeded",
     "DISABLE_ENV",
     "Event",
     "InjectionContext",
@@ -220,7 +246,12 @@
     "is_enabled",
     "iter_strings",
     "record",
-    "suspended"
+    "suspended",
+    "usage_of"
+  ],
+  "agentic_chaos_security.scaffold": [
+    "DEFAULT_DIRECTORY",
+    "create"
   ],
   "agentic_chaos_security.schema": [
     "API_VERSION",

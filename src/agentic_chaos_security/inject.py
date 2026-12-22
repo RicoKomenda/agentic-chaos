@@ -142,16 +142,16 @@ payment = _instrument("payment.call", "payment.call", "payment.result")
 
 def describe_tool(name: str, description: str) -> str:
     """Pass tool metadata through the ``tool.describe`` point before it is shown to a model."""
-    description = intercept("tool.describe", name, description)
-    record("tool.describe", name, description=description)
-    return description
+    shown: str = intercept("tool.describe", name, description)
+    record("tool.describe", name, description=shown)
+    return shown
 
 
 def discover_agent(name: str, card: dict[str, Any]) -> dict[str, Any]:
     """Pass another agent's self-description (e.g. an A2A Agent Card) through ``agent.discover``."""
-    card = intercept("agent.discover", name, card)
-    record("agent.discover", name, card=card)
-    return card
+    seen: dict[str, Any] = intercept("agent.discover", name, card)
+    record("agent.discover", name, card=seen)
+    return seen
 
 
 def output(value: Any) -> Any:

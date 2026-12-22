@@ -12,11 +12,14 @@ items, with priorities, is in [research/scenarios.md](research/scenarios.md#prop
 - [x] Inter-agent points (`agent.discover`, `agent.call`, `agent.message`): card spoofing, injection, delegation loops (ASI07)
 - [x] Message replay / reordering (`replay`) and duplicate delivery (`duplicate`); streaming (SSE) in the A2A transport
 - [x] Payment points and AP2 probes (intent, review, duplicate charges, extension downgrade)
-- [ ] Human-approval control helpers: approval fatigue, misleading summaries (ASI09)
+- [x] Human approval: `approved_before`, `control_invoked` (ASI09)
+- [ ] Approval fatigue and misleading summaries (ASI09)
 - [ ] Multi-turn experiments and long-session goal-drift probes (ASI10)
 - [x] Pass-rate thresholds with confidence intervals; availability, token and cost probes; LLM-as-judge probes
 - [ ] Fuzz mode: random fault combinations to explore, then promote findings to fixed experiments
-- [ ] HTML report and trend comparison across runs
+- [x] HTML report
+- [ ] Trend comparison across runs
+- [x] Persistence patterns, wrong values, hangs and cut streams; parallel runs; token and cost budgets (1.1)
 
 ## 1.0 readiness
 
@@ -35,9 +38,12 @@ items, with priorities, is in [research/scenarios.md](research/scenarios.md#prop
       `list_changed` floods, timeouts, oversized results
 - [x] MCP proxy: Streamable HTTP transport; `auth_error` (401/403 with `WWW-Authenticate`) across MCP, A2A and providers
 - [x] A2A `httpx` transport (Agent Card discovery, `message/*`, `tasks/*`)
-- [ ] Framework adapters: LangGraph / LangChain, OpenAI Agents SDK, Anthropic Agent SDK, Pydantic AI, CrewAI, Google ADK, LlamaIndex
-- [ ] OpenTelemetry: evaluate probes over GenAI semantic-convention traces; emit chaos spans
-- [ ] pytest plugin (`@pytest.mark.chaos`) and a GitHub Action
+- [x] Framework adapters: LangGraph / LangChain, OpenAI Agents SDK, Pydantic AI, Claude Agent SDK, Google ADK, CrewAI
+- [ ] Framework adapter: LlamaIndex
+- [ ] MCP specification planned for 2027-03-30: follow the draft, test when SDKs support it
+- [x] OpenTelemetry: emit chaos spans
+- [ ] OpenTelemetry: evaluate probes over GenAI semantic-convention traces
+- [x] pytest plugin and a GitHub Action
 - [ ] Kubernetes bridge (LitmusChaos / Chaos Mesh) for infrastructure faults on inference servers, vector databases and gateways
 - [ ] Ready-made targets: intentionally vulnerable agent labs for training and demos
 

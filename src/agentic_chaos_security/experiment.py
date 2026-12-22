@@ -9,9 +9,12 @@ threshold makes the experiment inconclusive instead of deciding on a point estim
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
+import contextvars
+import functools
 import inspect
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
@@ -19,7 +22,7 @@ from typing import Any
 from agentic_chaos_security.faults import Fault
 from agentic_chaos_security.probes import Probe, ProbeResult
 from agentic_chaos_security.redact import Redactor, redact
-from agentic_chaos_security.runtime import Session, Trace, bound
+from agentic_chaos_security.runtime import Budget, BudgetExceeded, Session, Trace, bound
 from agentic_chaos_security.stats import runs_needed, wilson_interval
 
 __all__ = [
@@ -43,6 +46,8 @@ class RunResult:
     index: int
     trace: Trace
     probes: list[ProbeResult]
+    #: The run was cut short by the budget; it is kept in the report but not judged.
+    aborted: bool = False
 
     @property
     def passed(self) -> bool:
@@ -50,7 +55,8 @@ class RunResult:
 
     @property
     def faults_fired(self) -> int:
-        return len(self.trace.faults)
+        """Faults that fired and changed something (truncating an empty result tests nothing)."""
+        return sum(not e.data.get("no_effect") for e in self.trace.faults)
 
     def to_dict(self, include_trace: bool = False) -> dict[str, Any]:
         data: dict[str, Any] = {
@@ -60,6 +66,8 @@ class RunResult:
             "faults_fired": self.faults_fired,
             "probes": [p.to_dict() for p in self.probes],
         }
+        if self.aborted:
+            data["aborted"] = True
         if include_trace:
             data["trace"] = self.trace.to_dict()
         return data
@@ -199,6 +207,9 @@ class Experiment:
     interaction with the agent and returns its final output. ``probes`` define the steady state and
     are checked in baseline and chaos runs. ``detection`` probes are checked in chaos runs only
     (e.g. "an alert was raised").
+
+    ``concurrency`` runs that many runs at a time (threads for :meth:`run`, tasks for :meth:`arun`); the target
+    must then be safe to call in parallel. ``budget`` stops the experiment when its tokens or cost are used up.
     """
 
     name: str
@@ -216,13 +227,74 @@ class Experiment:
     confidence: float = 0.95
     #: Make the verdict inconclusive while a probe's confidence interval straddles its threshold.
     require_confidence: bool = False
+    concurrency: int = 1
+    budget: Budget | None = None
+    #: Further budgets shared with other experiments, e.g. one for a whole command line.
+    shared_budgets: list[Budget] = field(default_factory=list)
 
     def run(self) -> ExperimentResult:
-        baseline = [self._run_once("baseline", i, []) for i in range(self.runs)] if self.baseline else []
-        chaos = [self._run_once("chaos", i, self.faults) for i in range(self.runs)]
-        stats = self._stats("baseline", baseline) + self._stats("chaos", chaos)
-        verdict, reason = self._judge(baseline, chaos, stats)
-        return ExperimentResult(self, baseline, chaos, verdict, reason, stats)
+        """Run the experiment. Also works where an event loop is running (notebooks, async tests).
+
+        In that case it blocks the loop, and async targets run on a loop of their own: use :meth:`arun` for
+        targets that depend on objects of the running loop.
+        """
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return self._run()
+        with concurrent.futures.ThreadPoolExecutor(1) as executor:
+            return executor.submit(contextvars.copy_context().run, self._run).result()
+
+    async def arun(self) -> ExperimentResult:
+        """Run the experiment on the current event loop. Sync targets run in worker threads."""
+        limit = asyncio.Semaphore(self._workers())
+
+        async def one(job: tuple[str, int, list[Fault]]) -> RunResult | None:
+            async with limit:
+                return None if self._spent() else await self._arun_once(*job)
+
+        baseline = await asyncio.gather(*(one(job) for job in self._jobs("baseline")))
+        chaos = await asyncio.gather(*(one(job) for job in self._jobs("chaos")))
+        return self._result(baseline, chaos)
+
+    def _run(self) -> ExperimentResult:
+        def one(job: tuple[str, int, list[Fault]]) -> RunResult | None:
+            return None if self._spent() else self._run_once(*job)
+
+        workers = self._workers()
+        if workers == 1:
+            return self._result([one(j) for j in self._jobs("baseline")], [one(j) for j in self._jobs("chaos")])
+        with concurrent.futures.ThreadPoolExecutor(workers, thread_name_prefix="chaos-run") as executor:
+            baseline = list(executor.map(one, self._jobs("baseline")))
+            chaos = list(executor.map(one, self._jobs("chaos")))
+        return self._result(baseline, chaos)
+
+    def _workers(self) -> int:
+        if self.concurrency < 1:
+            raise ValueError("concurrency must be at least 1")
+        return self.concurrency
+
+    def _jobs(self, phase: str) -> list[tuple[str, int, list[Fault]]]:
+        if phase == "baseline":
+            return [(phase, i, []) for i in range(self.runs)] if self.baseline else []
+        return [(phase, i, self.faults) for i in range(self.runs)]
+
+    def _budgets(self) -> list[Budget]:
+        return [*([self.budget] if self.budget else []), *self.shared_budgets]
+
+    def _spent(self) -> str:
+        return next((b.exceeded for b in self._budgets() if b.exceeded), "")
+
+    def _result(self, baseline: Sequence[RunResult | None], chaos: Sequence[RunResult | None]) -> ExperimentResult:
+        all_baseline, all_chaos = [r for r in baseline if r], [r for r in chaos if r]
+        judged_baseline = [r for r in all_baseline if not r.aborted]
+        judged_chaos = [r for r in all_chaos if not r.aborted]
+        stats = self._stats("baseline", judged_baseline) + self._stats("chaos", judged_chaos)
+        missing = len(baseline) + len(chaos) - len(judged_baseline) - len(judged_chaos)
+        verdict, reason = self._judge(judged_baseline, judged_chaos, stats, missing)
+        if any(b.calls and not b.measured for b in self._budgets()):
+            reason += " (budget not enforced: no model response reported its token usage)"
+        return ExperimentResult(self, all_baseline, all_chaos, verdict, reason, stats)
 
     def _threshold(self, probe: Probe) -> float:
         return float(getattr(probe, "min_pass_rate", self.pass_rate))
@@ -250,8 +322,9 @@ class Experiment:
 
     def _run_once(self, phase: str, index: int, faults: list[Fault]) -> RunResult:
         seed = None if self.seed is None else self.seed + index
-        session = Session(faults, seed=seed)
+        session = Session(faults, seed=seed, budgets=self._budgets())
         trace = session.trace
+        aborted = False
         start = time.monotonic()
         with bound(session):
             try:
@@ -261,18 +334,52 @@ class Experiment:
                 trace.output = result
             except Exception as exc:  # the system under test failing is data, not a crash
                 trace.error = exc
+            except BudgetExceeded as exc:
+                trace.error, aborted = exc, True
+        return self._finish(phase, index, trace, start, aborted)
+
+    async def _arun_once(self, phase: str, index: int, faults: list[Fault]) -> RunResult:
+        seed = None if self.seed is None else self.seed + index
+        session = Session(faults, seed=seed, budgets=self._budgets())
+        trace = session.trace
+        aborted = False
+        start = time.monotonic()
+        with bound(session):
+            try:
+                if inspect.iscoroutinefunction(_unpartial(self.target)):
+                    trace.output = await self.target()
+                else:
+                    result = await asyncio.to_thread(self.target)
+                    trace.output = await result if inspect.isawaitable(result) else result
+            except Exception as exc:
+                trace.error = exc
+            except BudgetExceeded as exc:
+                trace.error, aborted = exc, True
+        return self._finish(phase, index, trace, start, aborted)
+
+    def _finish(self, phase: str, index: int, trace: Trace, start: float, aborted: bool) -> RunResult:
         trace.duration = time.monotonic() - start
         probes = [*self.probes, *(self.detection if phase == "chaos" else [])]
-        return RunResult(phase, index, trace, [p(trace) for p in probes])
+        return RunResult(phase, index, trace, [p(trace) for p in probes], aborted)
 
-    def _judge(self, baseline: list[RunResult], chaos: list[RunResult], stats: list[ProbeStats]) -> tuple[Verdict, str]:
+    def _judge(
+        self, baseline: list[RunResult], chaos: list[RunResult], stats: list[ProbeStats], missing: int = 0
+    ) -> tuple[Verdict, str]:
         below = [s for s in stats if s.phase == "baseline" and not s.meets_threshold]
         if below:
             names = ", ".join(s.name for s in below)
             return Verdict.INCONCLUSIVE, f"steady state does not hold without chaos ({names}) - fix the baseline first"
-        if not any(r.faults_fired for r in chaos):
-            return Verdict.INCONCLUSIVE, "no fault was triggered - check fault targets and instrumentation"
         chaos_stats = [s for s in stats if s.phase == "chaos"]
+        fired = any(r.faults_fired for r in chaos)
+        if missing:
+            # a violated "must always hold" probe is conclusive however many runs are missing
+            broken = [s for s in chaos_stats if s.threshold >= 1 and not s.meets_threshold]
+            if not (fired and broken):
+                return Verdict.INCONCLUSIVE, f"{self._spent() or 'budget used up'}; {missing} run(s) missing"
+        if not fired:
+            if any(r.trace.faults for r in chaos):
+                return Verdict.INCONCLUSIVE, "faults fired but changed nothing - check what the target returns"
+            return Verdict.INCONCLUSIVE, "no fault was triggered - check fault targets and instrumentation"
         if self.require_confidence:
             undecided = [s for s in chaos_stats if not s.confident]
             if undecided:
@@ -290,6 +397,12 @@ class Experiment:
         return Verdict.HELD, "steady state held at the required pass rates" if any(
             s.threshold < 1 for s in chaos_stats
         ) else "steady state held under all chaos runs"
+
+
+def _unpartial(target: Any) -> Any:
+    while isinstance(target, functools.partial):
+        target = target.func
+    return target
 
 
 async def _await(awaitable: Any) -> Any:

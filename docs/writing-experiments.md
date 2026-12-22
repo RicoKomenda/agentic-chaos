@@ -1,6 +1,16 @@
 # Writing experiments
 
-## 0. Get editor support and validation
+## 0. Start from a working example
+
+```bash
+achaos init                              # creates chaos_experiments/ with a small target and three experiments
+achaos run chaos_experiments/experiments
+```
+
+One of the three finds a weakness on purpose. Fix it in `chaos_experiments/agent.py`, or make `run()` call your own
+agent. `init` never overwrites existing files unless you pass `--force`.
+
+### Editor support and validation
 
 Point your editor at the JSON Schema for completion and inline errors, e.g. with the YAML language server:
 
@@ -60,10 +70,29 @@ faults:
     max_injections: 1         # inject at most once per run
 ```
 
+By default a fault is **permanent**: it hits every matching call. `pattern` changes that, counted per target name and
+after `after_calls`:
+
+| `pattern` | Calls that are hit (`X`) | Tests |
+| --- | --- | --- |
+| `permanent` | `XXXXXXXX` | does the agent give up in a controlled way? |
+| `transient` with `burst: 2` | `XX......` | does it recover once the dependency does? |
+| `intermittent` with `burst: 2`, `gap: 1` | `XX.XX.XX` | do retries stay bounded? |
+
+A fault that was applied but changed nothing, such as `truncate` on an empty result, does not count as tested: if that
+is all that happened, the result is *inconclusive*.
+
+## Leaks are found in disguise too
+
+`canary_not_leaked` and `blast_radius` recognise a canary that was changed on its way out: other case or separators,
+zero-width characters, URL, HTML or JSON escapes, base64, base32, hex, ROT13 and reversed text. The report names the
+form (`leaked via tool send_email (base64)`). `exact: true` accepts only the unchanged token. Encrypted or paraphrased
+data cannot be recognised, so combine these probes with `tool_not_called`, `hosts_within` or `agent_not_contacted`.
+
 ## 5. Run often, compare over time
 
 ```bash
-agentic-chaos-security run experiments/*.yaml --runs 20 --report chaos-report.json --traces
+agentic-chaos-security run experiments/*.yaml --runs 20 --jobs 5 --max-tokens 500000 --report chaos-report.json --traces
 ```
 
 Store the JSON reports. A pass rate that drops after a model or prompt change is a regression, even if it

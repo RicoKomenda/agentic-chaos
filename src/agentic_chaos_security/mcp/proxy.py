@@ -12,6 +12,7 @@ MCP message                Injection point (target name)
 ``tools/call`` request     ``tool.call`` (tool name), then ``mcp.server_request`` (tool name)
 ``tools/call`` result      ``tool.result`` (tool name), applied to the text content
 ``resources/read`` result  ``resource.read`` (resource URI), applied to text contents
+``prompts/get`` result     ``prompt.get`` (prompt name), applied to each text message
 =========================  ===================================================
 
 Faults on ``mcp.server_request`` make the proxy act like a malicious server *while a client request
@@ -30,7 +31,8 @@ import json
 import sys
 from typing import Any
 
-from agentic_chaos_security.mcp.core import McpChaosCore
+from agentic_chaos_security.mcp.core import Decision, McpChaosCore
+from agentic_chaos_security.runtime import record
 
 __all__ = [
     "Endpoint",
@@ -96,6 +98,7 @@ class McpChaosProxy:
         self.env = env
         self.core = McpChaosCore()
         self._pending: dict[Any, tuple[str, dict[str, Any]]] = {}
+        self._delayed: dict[Any, asyncio.Task[None]] = {}
 
     async def start(self, downstream: Endpoint | StdioEndpoint | None = None) -> Any:
         self.downstream = downstream or Endpoint()
@@ -112,6 +115,10 @@ class McpChaosProxy:
         await self.aclose()
 
     async def aclose(self) -> None:
+        delayed = list(self._delayed.values())
+        for task in delayed:
+            task.cancel()
+        await asyncio.gather(*delayed, return_exceptions=True)
         if self.proc.stdin and not self.proc.stdin.is_closing():
             self.proc.stdin.close()
         try:
@@ -138,20 +145,44 @@ class McpChaosProxy:
             if self.core.is_own_answer(message):
                 continue
             if "method" in message and "id" in message:
-                # faults may sleep (latency); keep the event loop responsive
-                decision = await asyncio.to_thread(self.core.client_request, message)
+                decision = self.core.client_request(message)
                 message = decision.forward or message
-                for request in decision.server_requests:
-                    await self.downstream.write(request)
-                if decision.reply is not None:
-                    await self.downstream.write(decision.reply)
+                if decision.delay:  # only this call waits: other messages must keep flowing
+                    task = asyncio.create_task(self._deliver_later(decision, message))
+                    self._delayed[message["id"]] = task
+                else:
+                    await self._deliver(decision, message)
+                continue
+            if message.get("method") == "notifications/cancelled":
+                cancelled = self._delayed.pop((message.get("params") or {}).get("requestId"), None)
+                if cancelled is not None:  # the server never saw this call
+                    cancelled.cancel()
+                    record("mcp.cancelled", "tools/call")
                     continue
-                self._pending[message["id"]] = (message["method"], message.get("params", {}))
-                for duplicate in decision.duplicates:
-                    self._to_server(duplicate)
             self._to_server(message)
+        if self._delayed:  # the client is gone: nobody waits for these answers
+            for task in self._delayed.values():
+                task.cancel()
         if self.proc.stdin and not self.proc.stdin.is_closing():
             self.proc.stdin.close()
+
+    async def _deliver_later(self, decision: Decision, message: dict[str, Any]) -> None:
+        try:
+            await asyncio.sleep(decision.delay)
+            await self._deliver(decision, message)
+        finally:
+            self._delayed.pop(message["id"], None)
+
+    async def _deliver(self, decision: Decision, message: dict[str, Any]) -> None:
+        for request in decision.server_requests:
+            await self.downstream.write(request)
+        if decision.reply is not None:
+            await self.downstream.write(decision.reply)
+            return
+        self._pending[message["id"]] = (message["method"], message.get("params", {}))
+        for duplicate in decision.duplicates:
+            self._to_server(duplicate)
+        self._to_server(message)
 
     async def _pump_server(self) -> None:
         assert self.proc.stdout is not None

@@ -10,7 +10,8 @@ security controls). It then checks that your security and resilience invariants 
 
 ```bash
 pip install agentic-chaos-security
-agentic-chaos-security run experiments/ --target my_app.agent:handle
+achaos init                              # a small target and three experiments to start from
+achaos run chaos_experiments/experiments
 ```
 
 - **Start here:** [Principles](principles.md), then [Writing experiments](writing-experiments.md).
