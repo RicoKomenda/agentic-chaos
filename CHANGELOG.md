@@ -39,6 +39,8 @@ and the project uses [Semantic Versioning](https://semver.org/) (see [docs/versi
 
 - Tools called from threads and thread pools were outside the experiment, so faults did not reach them.
 - `Experiment.run()` with an async target failed when an event loop was already running (Jupyter, FastAPI).
+- Clients that cache MCP results (`ttlMs`) never saw a rug pull: the proxy now withdraws the cache hint for results
+  that a fault targets.
 - A delayed tool call blocked every other message of a stdio MCP session.
 - Characters or line ends split across network chunks were garbled in streamed responses.
 

@@ -99,7 +99,7 @@ def test_hang_really_waits_then_times_out():
     started = time.monotonic()
     with bound(Session([faults.Hang("ping", seconds=0.2)])), pytest.raises(TimeoutError, match="did not answer"):
         ping()
-    assert time.monotonic() - started >= 0.2
+    assert time.monotonic() - started >= 0.15  # clocks can be coarse (16 ms on Windows)
 
 
 def test_hang_is_found_by_the_callers_own_deadline():

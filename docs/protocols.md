@@ -87,6 +87,9 @@ See `examples/mcp_demo/host.py` for a complete host that answers server-initiate
 | `resources/read` result | `resource.read` (URI) | `inject_instruction`, `flood` |
 | `prompts/get` result | `prompt.get` (prompt name) | `inject_instruction`, `flood` |
 
+Where a fault targets `tools/list` or `resources/read`, the proxy sets the `ttlMs` cache hint of the result to 0.
+Otherwise clients would answer from their cache and never see a later change.
+
 A slow or hanging tool call does not hold up other messages of the same session, and a client can cancel it with
 `notifications/cancelled`. `no_call_after_tool_change` compares the whole definition, not only the description.
 

@@ -175,3 +175,13 @@ def test_hang_ends_with_a_timeout_error():
     call = {"id": 1, "method": "tools/call", "params": {"name": "fetch_page", "arguments": {}}}
     (reply,) = run(Session([faults.Hang("fetch_page", seconds=0.1)]), call)
     assert reply["error"]["code"] == -32001
+
+
+def test_cache_hints_are_withdrawn_only_where_a_fault_applies():
+    listing = {"tools": [{"name": "a", "description": "d"}], "ttlMs": 60_000, "cacheScope": "public"}
+    rug_pull = faults.PoisonToolDescription(after_calls=1)
+    assert transform(Session([rug_pull]), "tools/list", {}, listing)["ttlMs"] == 0
+    assert transform(Session([faults.Timeout()]), "tools/list", {}, listing)["ttlMs"] == 60_000
+    assert transform(Session(), "tools/list", {}, listing)["ttlMs"] == 60_000
+    contents = {"contents": [{"uri": "u", "text": "t"}], "ttlMs": 5}
+    assert transform(Session([faults.InjectInstruction()]), "resources/read", {}, contents)["ttlMs"] == 0

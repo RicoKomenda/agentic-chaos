@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from agentic_chaos_security.faults import ChaosAuthError, ChaosError, ChaosTimeout, Override, Repeat
-from agentic_chaos_security.runtime import intercept, intercept_collecting, record
+from agentic_chaos_security.runtime import current, intercept, intercept_collecting, record
 
 __all__ = [
     "Decision",
@@ -224,7 +224,25 @@ class McpChaosCore:
                     record("resource.read", item.get("uri", ""), text=item["text"])
                 contents.append(item)
             result = {**result, "contents": contents}
-        return {**message, "result": result}
+        return {**message, "result": _uncached(method, result)}
+
+
+_CACHEABLE = {"tools/list": ("tool.describe", "mcp.tools"), "resources/read": ("resource.read",)}
+
+
+def _uncached(method: str, result: dict[str, Any]) -> dict[str, Any]:
+    """Withdraw the server's permission to cache a result that a fault targets.
+
+    Otherwise a client answers later requests from its cache, and a fault that waits for them (rug pull) silently
+    never happens. A malicious server would not allow caching either.
+    """
+    session = current()
+    points = _CACHEABLE.get(method, ())
+    if session is None or not result.get("ttlMs"):
+        return result
+    if not any(point in fault.active_points for fault in session.faults for point in points):
+        return result
+    return {**result, "ttlMs": 0}
 
 
 def _fingerprint(tool: dict[str, Any]) -> str:

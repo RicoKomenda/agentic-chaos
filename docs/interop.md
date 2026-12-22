@@ -14,7 +14,7 @@ uv run pytest tests/interop/test_crewai.py
 | Component | Versions tested | What is covered |
 | --- | --- | --- |
 | MCP Python SDK (`mcp`) client and server | 2.4 | stdio proxy and Streamable HTTP proxy; legacy handshake (2025-11-25) and 2026-07-28 protocol; rug pull, resource injection, elicitation, sampling, 401/403 challenges parsed by the SDK's OAuth helpers |
-| MCP TypeScript reference server (`@modelcontextprotocol/server-everything`) | 2026.8.31 | stdio proxy, both protocol modes, tool-result injection (skipped without Node.js) |
+| MCP TypeScript reference server (`@modelcontextprotocol/server-everything`) | 2.5 (needs Node.js 24) | stdio proxy, both protocol modes, tool-result injection (skipped without Node.js) |
 | A2A Python SDK (`a2a-sdk`) client and server | 1.4 (protocol 1.0) | JSON-RPC and HTTP+JSON bindings, blocking and streaming; card spoofing, text injection, errors |
 | OpenAI Python SDK | 3.74 (`httpx2`) | chat completions, streaming deltas, retries on 429, 401/403/timeout mapping, raw wire faults |
 | Anthropic Python SDK | 2.24 (`httpx2`) | messages, retries on 429, 401/403/timeout mapping |
@@ -50,6 +50,9 @@ Building the interop suite changed the library and surfaced behaviour worth know
    whole graph run unless `handle_tool_errors` is configured; earlier versions turned errors into tool messages.
 8. **Google ADK 2.17 ends the run when a tool raises**, unless the agent has an `on_tool_error_callback`. The
    Claude Agent SDK does the opposite: a raising tool becomes an error result that the model can read.
+9. **MCP clients cache tool lists.** The TypeScript reference server 2.5 allows `tools/list` to be cached for 60 s
+   (`ttlMs`), and the Python SDK client then answers from its cache, so a rug pull stays unseen until it expires.
+   The proxy sets `ttlMs` to 0 for results that a fault targets, as a malicious server would.
 
 ## Version policy
 

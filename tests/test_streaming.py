@@ -112,4 +112,4 @@ def test_hanging_provider_honours_the_clients_read_timeout():
     started = time.monotonic()
     with bound(Session([faults.Hang(seconds=30)])), pytest.raises(httpx.ReadTimeout):
         client.post(URL, json={})
-    assert 0.1 <= time.monotonic() - started < 5
+    assert 0.05 <= time.monotonic() - started < 5  # clocks can be coarse (16 ms on Windows)
