@@ -10,3 +10,4 @@ build/
 chaos-report*.json
 .tmp-site/
 site/
+*Recovery-Codes*

@@ -1,0 +1,37 @@
+name: latest-sdks
+
+# The lock file pins the versions CI tests. Once a week, test against the newest releases instead, so that a
+# breaking change in an SDK shows up as a failed run here and not first in somebody's project.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/latest-sdks.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {group: interop, python: "3.12", tests: "tests"}
+          - {group: crewai, python: "3.13", tests: "tests/interop/test_crewai.py"}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: uv lock --upgrade
+      - run: uv sync --group ${{ matrix.group }}
+      - run: uv pip list
+      - if: matrix.group == 'interop'
+        run: uv run mypy
+      - run: uv run pytest ${{ matrix.tests }}
