@@ -61,6 +61,7 @@ Options: `--chaos-runs N`, `--chaos-target module:callable`, `--chaos-inconclusi
     target: my_app.agent:handle
     install: pip install -e .
     fail-on: weakness        # weakness | inconclusive | never
+    compare-with: ""         # an earlier report.json: fail if a pass rate clearly dropped
 ```
 
 The action writes a job summary, uploads JUnit/HTML/JSON reports as an artifact, and exposes the exit code

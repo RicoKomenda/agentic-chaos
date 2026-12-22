@@ -14,6 +14,8 @@ Chaos experiments deliberately make systems misbehave. Treat them like any other
 - Instrumentation is inert unless an experiment session is active in the current execution context. Threads and
   executor jobs that a run starts belong to it; work submitted from anywhere else, even to the same thread pool, does
   not. For this, `Thread.start` and `ThreadPoolExecutor.submit` are wrapped while a session is active.
+- `fuzz` leaves out faults that repeat actions or skip approvals unless you pass `--side-effects`. It still makes the
+  agent do unexpected things: only fuzz stage 1 or 2 systems, never production.
 - A `budget` limits what an experiment may spend on model calls (see [statistics.md](statistics.md)).
 - Adversarial payloads are benign and canary-tagged; the default exfiltration address uses the reserved
   `.invalid` top-level domain, so it cannot be delivered.

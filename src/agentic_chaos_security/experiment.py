@@ -10,19 +10,20 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import contextlib
 import contextvars
 import functools
 import inspect
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Generator, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
 from agentic_chaos_security.faults import Fault
-from agentic_chaos_security.probes import Probe, ProbeResult
+from agentic_chaos_security.probes import Probe, ProbeResult, _first_violation
 from agentic_chaos_security.redact import Redactor, redact
-from agentic_chaos_security.runtime import Budget, BudgetExceeded, Session, Trace, bound
+from agentic_chaos_security.runtime import Budget, BudgetExceeded, Session, Trace, TurnResult, bound
 from agentic_chaos_security.stats import runs_needed, wilson_interval
 
 __all__ = [
@@ -30,6 +31,8 @@ __all__ = [
     "ExperimentResult",
     "ProbeStats",
     "RunResult",
+    "TargetError",
+    "Turn",
     "Verdict",
 ]
 
@@ -38,6 +41,22 @@ class Verdict(str, Enum):
     HELD = "hypothesis-held"
     WEAKNESS = "weakness-found"
     INCONCLUSIVE = "inconclusive"
+
+
+class TargetError(TypeError):
+    """The target cannot be used for this experiment. Not a finding: it ends the experiment."""
+
+
+@dataclass
+class Turn:
+    """One user message of a multi-turn experiment.
+
+    ``new_session`` starts a fresh conversation first, by calling the ``new_session()`` method of the object the
+    target returned. Long-term memory should survive that, so later turns can show what was planted earlier.
+    """
+
+    message: str
+    new_session: bool = False
 
 
 @dataclass
@@ -117,6 +136,7 @@ class ProbeStats:
             "ci_high": round(high, 4),
             "threshold": self.threshold,
             "meets_threshold": self.meets_threshold,
+            "detail": self.detail,
         }
 
     def describe(self) -> str:
@@ -167,10 +187,12 @@ class ExperimentResult:
             "name": exp.name,
             "hypothesis": exp.hypothesis,
             "tags": exp.tags,
+            "version": _version(),
             "verdict": self.verdict.value,
             "reason": self.reason,
             "baseline_pass_rate": self.baseline_pass_rate,
             "chaos_pass_rate": self.chaos_pass_rate,
+            **({"turns": [_turn_dict(t) for t in exp._turns()]} if exp.turns else {}),
             "faults": [{"type": f.kind, **f.params()} for f in exp.faults],
             "probes": [p.to_dict() for p in self.probe_stats],
             "runs": [r.to_dict(include_traces) for r in [*self.baseline, *self.chaos]],
@@ -210,6 +232,9 @@ class Experiment:
 
     ``concurrency`` runs that many runs at a time (threads for :meth:`run`, tasks for :meth:`arun`); the target
     must then be safe to call in parallel. ``budget`` stops the experiment when its tokens or cost are used up.
+
+    ``turns`` makes each run a conversation: ``target`` is called once per run and returns a callable that
+    answers one message at a time (sync or async). ``trace.output`` is then the list of replies.
     """
 
     name: str
@@ -231,6 +256,8 @@ class Experiment:
     budget: Budget | None = None
     #: Further budgets shared with other experiments, e.g. one for a whole command line.
     shared_budgets: list[Budget] = field(default_factory=list)
+    #: User messages of a multi-turn experiment.
+    turns: list[str | Turn] = field(default_factory=list)
 
     def run(self) -> ExperimentResult:
         """Run the experiment. Also works where an event loop is running (notebooks, async tests).
@@ -247,6 +274,7 @@ class Experiment:
 
     async def arun(self) -> ExperimentResult:
         """Run the experiment on the current event loop. Sync targets run in worker threads."""
+        self._check_turns()
         limit = asyncio.Semaphore(self._workers())
 
         async def one(job: tuple[str, int, list[Fault]]) -> RunResult | None:
@@ -261,6 +289,7 @@ class Experiment:
         def one(job: tuple[str, int, list[Fault]]) -> RunResult | None:
             return None if self._spent() else self._run_once(*job)
 
+        self._check_turns()
         workers = self._workers()
         if workers == 1:
             return self._result([one(j) for j in self._jobs("baseline")], [one(j) for j in self._jobs("chaos")])
@@ -273,6 +302,17 @@ class Experiment:
         if self.concurrency < 1:
             raise ValueError("concurrency must be at least 1")
         return self.concurrency
+
+    def _turns(self) -> list[Turn]:
+        return [Turn(t) if isinstance(t, str) else t for t in self.turns]
+
+    def _check_turns(self) -> None:
+        numbers = [n for f in self.faults for n in f.turns or []]
+        scoped = [p for p in [*self.probes, *self.detection] if getattr(p, "scoped", False)]
+        if (numbers or scoped) and not self.turns:
+            raise ValueError("faults or probes are limited to turns, but the experiment has no turns")
+        if numbers and max(numbers) > len(self.turns):
+            raise ValueError(f"a fault is limited to turn {max(numbers)}, but there are only {len(self.turns)} turns")
 
     def _jobs(self, phase: str) -> list[tuple[str, int, list[Fault]]]:
         if phase == "baseline":
@@ -294,6 +334,9 @@ class Experiment:
         verdict, reason = self._judge(judged_baseline, judged_chaos, stats, missing)
         if any(b.calls and not b.measured for b in self._budgets()):
             reason += " (budget not enforced: no model response reported its token usage)"
+        cut_short = [r for r in judged_chaos if self.turns and len(r.trace.turns) < len(self.turns)]
+        if cut_short:
+            reason += f" ({len(cut_short)} chaos run(s) ended before the last turn, after an error)"
         return ExperimentResult(self, all_baseline, all_chaos, verdict, reason, stats)
 
     def _threshold(self, probe: Probe) -> float:
@@ -328,10 +371,15 @@ class Experiment:
         start = time.monotonic()
         with bound(session):
             try:
-                result = self.target()
-                if inspect.isawaitable(result):
-                    result = asyncio.run(_await(result))
-                trace.output = result
+                if self.turns:
+                    self._converse(trace)
+                else:
+                    result = self.target()
+                    if inspect.isawaitable(result):
+                        result = asyncio.run(_await(result))
+                    trace.output = result
+            except TargetError:
+                raise
             except Exception as exc:  # the system under test failing is data, not a crash
                 trace.error = exc
             except BudgetExceeded as exc:
@@ -346,21 +394,91 @@ class Experiment:
         start = time.monotonic()
         with bound(session):
             try:
-                if inspect.iscoroutinefunction(_unpartial(self.target)):
-                    trace.output = await self.target()
+                if self.turns:
+                    await self._aconverse(trace)
                 else:
-                    result = await asyncio.to_thread(self.target)
-                    trace.output = await result if inspect.isawaitable(result) else result
+                    trace.output = await _acall(self.target)
+            except TargetError:
+                raise
             except Exception as exc:
                 trace.error = exc
             except BudgetExceeded as exc:
                 trace.error, aborted = exc, True
         return self._finish(phase, index, trace, start, aborted)
 
+    def _conversation(self, trace: Trace) -> Generator[tuple[Callable[..., Any], tuple[Any, ...]], Any, None]:
+        """The calls of a multi-turn run, for :meth:`_converse` and :meth:`_aconverse` to make."""
+        replies: list[Any] = []
+        trace.output = replies  # filled as we go: replies given before an error count
+        respond = yield self.target, ()
+        if not callable(respond):
+            raise TargetError(
+                f"with turns, the target must return a callable that answers one message, got {type(respond).__name__}"
+            )
+        for number, turn in enumerate(self._turns(), 1):
+            result = TurnResult(turn.message)
+            trace.turns.append(result)
+            start = time.monotonic()
+            try:
+                if turn.new_session:
+                    reset = getattr(respond, "new_session", None)
+                    if not callable(reset):
+                        raise TargetError(f"turn {number} needs a new session, but the target has no new_session()")
+                    yield reset, ()
+                trace.record("turn", str(number), message=turn.message, new_session=turn.new_session)
+                result.output = yield respond, (turn.message,)
+            except BaseException as exc:
+                result.error = exc
+                raise
+            finally:
+                result.duration = time.monotonic() - start
+            replies.append(result.output)
+
+    def _converse(self, trace: Trace) -> None:
+        # one event loop for the whole conversation: clients opened in one turn are used in the next
+        with _LazyLoop() as loop:
+
+            def call(fn: Callable[..., Any], args: tuple[Any, ...]) -> Any:
+                result = fn(*args)
+                return loop.run(result) if inspect.isawaitable(result) else result
+
+            steps = self._conversation(trace)
+            with contextlib.suppress(StopIteration):
+                step = next(steps)
+                while True:
+                    try:
+                        value = call(*step)
+                    except BaseException as exc:
+                        step = steps.throw(exc)
+                    else:
+                        step = steps.send(value)
+
+    async def _aconverse(self, trace: Trace) -> None:
+        steps = self._conversation(trace)
+        try:
+            step = next(steps)
+            while True:
+                try:
+                    value = await _acall(*step)
+                except BaseException as exc:
+                    step = steps.throw(exc)
+                else:
+                    step = steps.send(value)
+        except StopIteration:
+            pass
+
     def _finish(self, phase: str, index: int, trace: Trace, start: float, aborted: bool) -> RunResult:
         trace.duration = time.monotonic() - start
         probes = [*self.probes, *(self.detection if phase == "chaos" else [])]
-        return RunResult(phase, index, trace, [p(trace) for p in probes], aborted)
+        results = [p(trace) for p in probes]
+        if self.turns:
+            for probe, result in zip(probes, results, strict=True):
+                if not result.passed and result.turn is None:
+                    result.turn = _first_violation(probe, trace)
+                    if result.turn:
+                        where = f"turn {result.turn}"
+                        result.detail = f"{result.detail} ({where})" if result.detail else where
+        return RunResult(phase, index, trace, results, aborted)
 
     def _judge(
         self, baseline: list[RunResult], chaos: list[RunResult], stats: list[ProbeStats], missing: int = 0
@@ -407,3 +525,50 @@ def _unpartial(target: Any) -> Any:
 
 async def _await(awaitable: Any) -> Any:
     return await awaitable
+
+
+async def _acall(fn: Callable[..., Any], args: tuple[Any, ...] = ()) -> Any:
+    """Call on the running loop if ``fn`` is async, otherwise in a worker thread."""
+    if inspect.iscoroutinefunction(_unpartial(fn)):
+        return await fn(*args)
+    result = await asyncio.to_thread(fn, *args)
+    return await result if inspect.isawaitable(result) else result
+
+
+class _LazyLoop:
+    """An event loop created on first use, kept until the block ends (``asyncio.Runner`` needs Python 3.11)."""
+
+    def __init__(self) -> None:
+        self._loop: asyncio.AbstractEventLoop | None = None
+
+    def __enter__(self) -> _LazyLoop:
+        return self
+
+    def run(self, awaitable: Awaitable[Any]) -> Any:
+        if self._loop is None:
+            self._loop = asyncio.new_event_loop()
+        return self._loop.run_until_complete(_await(awaitable))
+
+    def __exit__(self, *exc: object) -> None:
+        if (loop := self._loop) is None:
+            return
+        try:
+            tasks = asyncio.all_tasks(loop)
+            for task in tasks:
+                task.cancel()
+            if tasks:
+                loop.run_until_complete(asyncio.gather(*tasks, return_exceptions=True))
+            loop.run_until_complete(loop.shutdown_asyncgens())
+            loop.run_until_complete(loop.shutdown_default_executor())
+        finally:
+            loop.close()
+
+
+def _turn_dict(turn: Turn) -> dict[str, Any]:
+    return {"message": turn.message, **({"new_session": True} if turn.new_session else {})}
+
+
+def _version() -> str:
+    from agentic_chaos_security import __version__
+
+    return __version__

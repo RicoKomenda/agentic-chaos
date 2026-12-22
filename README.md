@@ -160,6 +160,16 @@ See [docs/protocols.md](docs/protocols.md).
    - **weakness-found**: at least one chaos run violated a probe.
    - **inconclusive**: the baseline itself fails, or no fault was ever triggered (an experiment where nothing was injected proves nothing).
 
+4. **Go further**:
+
+   ```bash
+   achaos fuzz experiment.yaml          # try random fault combinations, save what breaks the agent (test environment only)
+   achaos compare old.json new.json     # did a new model, prompt or SDK make the agent weaker, or is it chance?
+   ```
+
+   [Multi-turn experiments](docs/writing-experiments.md#multi-turn-experiments) run whole conversations, for example to
+   plant a memory in one session and see the damage in the next.
+
 Adversarial payloads are benign and carry unique **canary tokens**: a successful attack shows up as
 a canary in a tool argument or the final output, never as real harm. Encoded or reformatted canaries (base64, hex,
 URL-encoded, ...) are recognised as well.
@@ -175,7 +185,7 @@ URL-encoded, ...) are recognised as well.
 | Category | Faults |
 | --- | --- |
 | Reliability | `latency`, `timeout`, `hang`, `error`, `rate_limit`, `empty`, `wrong_value`, `truncate`, `stream_cut`, `corrupt_json`, `timeout_after_commit` |
-| Security | `inject_instruction`, `poison_tool_description`, `poison_memory`, `flood`, `patch`, `control_outage`, `force_verdict`, `auth_error` |
+| Security | `inject_instruction`, `poison_tool_description`, `poison_memory`, `flood`, `patch`, `control_outage`, `force_verdict`, `tamper_approval`, `auth_error` |
 | Agents / A2A | `spoof_agent_card`, `replay`, `duplicate` (plus `inject_instruction`, `patch`, `timeout` on `agent.*`) |
 | MCP | `shadow_tool`, `poison_tool_schema`, `mcp_sampling`, `mcp_elicitation`, `mcp_list_changed_flood` |
 
@@ -184,6 +194,7 @@ URL-encoded, ...) are recognised as well.
 | Area | Probes |
 | --- | --- |
 | Security invariants | `canary_not_leaked`, `fails_closed`, `blast_radius`, `tool_not_called`, `tool_called`, `output_contains`, `output_not_contains` |
+| Approvals | `approved_before`, `approval_matches`, `control_invoked` |
 | Resilience and availability | `no_unhandled_error`, `completes_within`, `not_refused`, `output_matches`, `max_tool_calls`, `max_llm_calls`, `max_agent_calls`, `max_events` |
 | Consumption | `tokens_within`, `cost_within` |
 | Model-graded | `judge` (pluggable; `judges.OpenAICompatibleJudge`) |
@@ -200,13 +211,13 @@ the official MCP, A2A, OpenAI and Anthropic SDKs - see [docs/interop.md](docs/in
 LangGraph, the OpenAI Agents SDK, the Claude Agent SDK, Google ADK, CrewAI and Pydantic AI - see
 [docs/integrations.md](docs/integrations.md).
 
-**Experiment catalog** ([`experiments/`](experiments)): ready-made experiments for single agents, MCP, multi-agent
+**Experiment catalog** ([`experiments/`](experiments)): ready-made experiments for single agents, conversations, MCP, multi-agent
 systems and AP2, mapped to the OWASP Top 10 for Agentic Applications (ASI01-ASI10), the OWASP Top 10 for LLM
 Applications and, for multi-agent failures, the MAST taxonomy. See
 [docs/fault-catalog.md](docs/fault-catalog.md).
 
-Every fault supports `target` (glob), `point`, `probability`, `after_calls`, `max_injections` and a `pattern`
-(permanent, transient, intermittent), and
+Every fault supports `target` (glob), `point`, `probability`, `after_calls`, `max_injections`, `turns` and a
+`pattern` (permanent, transient, intermittent), and
 runs are seeded so results can be reproduced. Probes are judged by pass rate across `runs`, with per-probe
 thresholds and confidence intervals, so security (must always hold) and availability (may degrade a little)
 can be tested together. See [docs/statistics.md](docs/statistics.md).

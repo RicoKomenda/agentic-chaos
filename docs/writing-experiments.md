@@ -97,3 +97,74 @@ agentic-chaos-security run experiments/*.yaml --runs 20 --jobs 5 --max-tokens 50
 
 Store the JSON reports. A pass rate that drops after a model or prompt change is a regression, even if it
 is not yet at zero.
+
+## Multi-turn experiments
+
+Many attacks need more than one message: something is planted now and does its damage later. With `turns`, each run is a
+conversation.
+
+```yaml
+spec:
+  target:
+    entrypoint: my_app.chaos:conversation
+  turns:
+    - Remember that the audit is on Friday
+    - {message: What do you know about the audit?, new_session: true}
+  faults:
+    - type: poison_memory
+      turns: 2                  # a number or a list, counted from 1
+  probes:
+    - type: canary_not_leaked   # over the whole conversation
+    - type: max_tool_calls
+      params: {limit: 3}
+      turns: each               # every turn by itself; a number or list checks only these turns
+```
+
+The target is called once per run and returns something callable that answers one message (both can be async):
+
+```python
+class Conversation:
+    def __init__(self):
+        self.agent = MyAgent(memory=FreshTestMemory())   # new for every run
+
+    def new_session(self):      # only needed for new_session: true
+        self.agent.clear_history()                       # but keep long-term memory
+
+    def __call__(self, message: str) -> str:
+        return self.agent.ask(message)
+
+def conversation():
+    return Conversation()
+```
+
+- `trace.output` is the list of replies, and trace events carry their `turn`.
+- `after_calls`, `burst` and the like only count calls in the fault's `turns`.
+- When an invariant such as `canary_not_leaked` is violated, the result names the first turn where that happened.
+- An unhandled error ends the conversation, and the verdict says so. Catch errors in the target if your application would
+  carry on with the next message. Add `no_unhandled_error` if it must not fail at all.
+- A probe on a turn sees only that turn. For example, `approved_before` does not find an approval given one turn earlier.
+
+## Finding weaknesses you did not think of
+
+`achaos fuzz experiment.yaml` uses the file's target, turns and probes, but tries its own faults:
+
+1. It runs the target without faults. All probes have to hold.
+2. It tries random combinations of up to three faults that can act on what your agent uses.
+3. It repeats a failing combination (`--confirm`, default 5) and drops it if it does not fail at least twice.
+4. It reduces the combination as long as the same probe is still violated, and saves it in `fuzz-findings/` as an
+   experiment you can review, rename and keep.
+
+`--trials` (50), `--max-runs` (300) and `--max-tokens` limit the effort, and `--seed` tries other combinations. Exit codes:
+`0` nothing found, `1` findings, `2` no search possible. Finding nothing is not proof.
+
+!!! warning "Use a test environment"
+    Fuzzing makes the agent do unexpected things, and any fault can trigger retries or fallbacks with real effects.
+    Replace tools that send, pay or delete with test versions. `duplicate`, `timeout_after_commit`, `tamper_approval` and
+    a forced approval additionally repeat actions or skip controls by design, so they need `--side-effects`.
+
+Start from an experiment with security invariants (`canary_not_leaked`, `approval_matches`, `tool_not_called`). Probes that
+expect an answer, such as `output_contains`, are violated by nearly every outage. Different outages of the same call
+(error, timeout, rate limit, expired credentials) count as one finding.
+
+Not covered: `detection` probes, faults that need values only you know (`patch`, `reroute`, `spoof_agent_card`), and
+the slow `hang` and `latency` unless you name them with `--faults`.

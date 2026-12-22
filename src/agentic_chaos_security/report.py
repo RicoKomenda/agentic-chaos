@@ -35,7 +35,7 @@ def _probe_lines(report: dict[str, Any]) -> list[str]:
         mark = "ok" if p["meets_threshold"] else "FAIL"
         lines.append(
             f"{mark} {p['name']}: {p['passes']}/{p['runs']} ({p['rate']:.0%}, CI {p['ci_low']:.0%}-{p['ci_high']:.0%})"
-            f" needs >= {p['threshold']:.0%}"
+            f" needs >= {p['threshold']:.0%}" + (f" - {p['detail']}" if p["detail"] else "")
         )
     return lines
 
@@ -130,12 +130,19 @@ def to_html(
     sections = []
     for i, r in enumerate(reports):
         probes = "".join(
-            f"<tr><td><code>{e(p['name'])}</code></td><td>{e(p['phase'])}</td><td>{p['passes']}/{p['runs']}</td>"
+            f"<tr><td><code>{e(p['name'])}</code>"
+            + (f"<br><span class='muted'>{e(p['detail'])}</span>" if p["detail"] else "")
+            + f"</td><td>{e(p['phase'])}</td><td>{p['passes']}/{p['runs']}</td>"
             f"<td>{p['rate']:.0%}</td><td>{p['ci_low']:.0%}-{p['ci_high']:.0%}</td><td>{p['threshold']:.0%}</td>"
             + ("<td class='held'>ok</td></tr>" if p["meets_threshold"] else "<td class='weakness'>fail</td></tr>")
             for p in r["probes"]
         )
         faults = "".join(f"<li><code>{e(str(f))}</code></li>" for f in r["faults"])
+        turns = "".join(
+            f"<li>{e(t['message'])}{' <em>(new session)</em>' if t.get('new_session') else ''}</li>"
+            for t in r.get("turns", [])
+        )
+        turns = f"<h3>Turns</h3><ol>{turns}</ol>" if turns else ""
         tags = " ".join(f"<code>{e(t)}</code>" for t in r["tags"])
         sections.append(
             f"<section id='exp-{i}'><h2>{e(r['name'])} "
@@ -143,7 +150,7 @@ def to_html(
             f"<p class='muted'>{tags}</p><p><strong>Hypothesis:</strong> {e(r['hypothesis'] or '-')}</p>"
             f"<p><strong>Reason:</strong> {e(r['reason'])}</p><h3>Probes</h3><table><tr><th>Probe</th><th>Phase</th>"
             f"<th>Passed</th><th>Rate</th><th>95% CI</th><th>Needs</th><th></th></tr>{probes}</table>"
-            f"<h3>Faults</h3><ul>{faults}</ul></section>"
+            f"{turns}<h3>Faults</h3><ul>{faults}</ul></section>"
         )
     weaknesses = sum(r["verdict"] == Verdict.WEAKNESS.value for r in reports)
     return (

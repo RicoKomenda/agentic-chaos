@@ -38,13 +38,14 @@ __all__ = [
 API_VERSION = "agentic-chaos/v1"
 DEPRECATED_VERSIONS = ("agentic-chaos/v1alpha1",)
 KINDS = ("Experiment", "McpProxy")
-FAULT_OPTIONS = ("target", "point", "probability", "after_calls", "max_injections", "pattern", "burst", "gap")
+FAULT_OPTIONS = ("target", "point", "probability", "after_calls", "max_injections", "pattern", "burst", "gap", "turns")
 
 _TOP = ("apiVersion", "kind", "metadata", "spec")
 _METADATA = ("name", "description", "tags")
 _EXPERIMENT_SPEC = (
     "hypothesis",
     "target",
+    "turns",
     "runs",
     "seed",
     "baseline",
@@ -61,7 +62,8 @@ _PROXY_SPEC = ("seed", "faults", "probes")
 _TARGET = ("entrypoint", "args")
 _BUDGET = ("max_tokens", "max_cost", "prices")
 _FAULT_ITEM = ("type", *FAULT_OPTIONS, "params")
-_PROBE_ITEM = ("type", "params", "min_pass_rate")
+_PROBE_ITEM = ("type", "params", "min_pass_rate", "turns")
+_TURN = ("message", "new_session")
 
 
 class ValidationError(ValueError):
@@ -167,6 +169,8 @@ def _type_ok(value: Any, allowed: frozenset[str]) -> bool:
 class _Checker:
     def __init__(self) -> None:
         self.errors: list[str] = []
+        #: Number of conversation turns; 0 if the document has none.
+        self.turn_count = 0
 
     def error(self, path: str, message: str) -> None:
         self.errors.append(f"{path}: {message}")
@@ -209,6 +213,28 @@ class _Checker:
             if param.required and name not in value:
                 self.error(path, f"missing required parameter {name!r} for {owner}")
 
+    def turn(self, item: Any, path: str) -> None:
+        if isinstance(item, str):
+            return
+        if not isinstance(item, dict):
+            self.error(path, f"expected a message or a mapping with a message, got {type(item).__name__}")
+            return
+        item = self.mapping(item, path, _TURN)
+        if not isinstance(item.get("message"), str):
+            self.error(f"{path}.message", "required, a string")
+        if "new_session" in item:
+            self.typed(item["new_session"], f"{path}.new_session", frozenset({"boolean"}))
+
+    def turn_numbers(self, value: Any, path: str) -> None:
+        if not self.turn_count:
+            self.error(path, "needs a multi-turn experiment (spec.turns)")
+            return
+        numbers = value if isinstance(value, list) else [value]
+        if not numbers:
+            self.error(path, "expected at least one turn number")
+        for number in numbers:
+            self.number(number, path, 1, self.turn_count, integer=True)
+
     def fault(self, item: Any, path: str) -> None:
         item = self.mapping(item, path, _FAULT_ITEM)
         kind = item.get("type")
@@ -238,6 +264,8 @@ class _Checker:
         for key in ("burst", "gap"):
             if key in item:
                 self.number(item[key], f"{path}.{key}", 1, float("inf"), integer=True)
+        if item.get("turns") is not None:
+            self.turn_numbers(item["turns"], f"{path}.turns")
         self.params(item.get("params"), f"{path}.params", fault_params(cls), f"fault {kind!r}")
 
     def budget(self, value: Any, path: str) -> None:
@@ -271,6 +299,8 @@ class _Checker:
             return
         if "min_pass_rate" in item:
             self.number(item["min_pass_rate"], f"{path}.min_pass_rate", 0, 1)
+        if item.get("turns") is not None and (item["turns"] != "each" or not self.turn_count):
+            self.turn_numbers(item["turns"], f"{path}.turns")
         self.params(item.get("params"), f"{path}.params", probe_params(factory), f"probe {kind!r}")
 
     def items(self, value: Any, path: str, check: Callable[[Any, str], None]) -> None:
@@ -340,6 +370,11 @@ def validate(doc: Any, *, entrypoint_override: bool = False) -> list[str]:
             check.number(spec["confidence"], "spec.confidence", 0.5, 0.999)
         if "hypothesis" in spec:
             check.typed(spec["hypothesis"], "spec.hypothesis", frozenset({"string"}))
+        if "turns" in spec:
+            check.items(spec["turns"], "spec.turns", check.turn)
+            check.turn_count = len(spec["turns"]) if isinstance(spec["turns"], list) else 0
+            if spec["turns"] in (None, []):
+                check.error("spec.turns", "expected at least one message")
         check.items(spec.get("detection"), "spec.detection", check.probe)
         if not spec.get("faults"):
             check.error("spec.faults", "at least one fault is required")
@@ -386,6 +421,8 @@ def json_schema(*, include_extensions: bool = False) -> dict[str, Any]:
     registered by other packages at runtime.
     """
     point = {"enum": list(POINTS)}
+    turn = {"type": "integer", "minimum": 1}
+    turns: list[dict[str, Any]] = [turn, {"type": "array", "items": turn, "minItems": 1}]
     fault_variants = []
     faults = {k: v for k, v in fault_lib.FAULTS.items() if include_extensions or _builtin(v)}
     probes = {k: v for k, v in probe_lib.PROBES.items() if include_extensions or _builtin(v)}
@@ -404,6 +441,7 @@ def json_schema(*, include_extensions: bool = False) -> dict[str, Any]:
                     "pattern": {"enum": list(fault_lib.PATTERNS), "default": "permanent"},
                     "burst": {"type": "integer", "minimum": 1, "default": 1},
                     "gap": {"type": "integer", "minimum": 1, "default": 1},
+                    "turns": {"oneOf": turns},
                     "params": _params_schema(fault_params(cls)),
                 },
                 "required": ["type"],
@@ -420,6 +458,7 @@ def json_schema(*, include_extensions: bool = False) -> dict[str, Any]:
                     "type": {"const": kind},
                     "params": _params_schema(probe_params(factory)),
                     "min_pass_rate": {"type": "number", "minimum": 0, "maximum": 1},
+                    "turns": {"oneOf": [{"const": "each"}, *turns]},
                 },
                 "required": ["type"],
                 "additionalProperties": False,
@@ -475,6 +514,24 @@ def json_schema(*, include_extensions: bool = False) -> dict[str, Any]:
                                     "args": {"type": "object"},
                                 },
                                 "additionalProperties": False,
+                            },
+                            "turns": {
+                                "type": "array",
+                                "minItems": 1,
+                                "items": {
+                                    "oneOf": [
+                                        {"type": "string"},
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {"type": "string"},
+                                                "new_session": {"type": "boolean", "default": False},
+                                            },
+                                            "required": ["message"],
+                                            "additionalProperties": False,
+                                        },
+                                    ]
+                                },
                             },
                             "runs": {"type": "integer", "minimum": 1, "default": 1},
                             "seed": {"type": ["integer", "null"], "default": 0},

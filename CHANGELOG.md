@@ -5,6 +5,22 @@ and the project uses [Semantic Versioning](https://semver.org/) (see [docs/versi
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-22
+
+### Added
+
+- **Multi-turn experiments.** `spec.turns` holds the user messages; the target returns a callable that answers one at a
+  time. A turn can start a new session while long-term memory stays. Faults and probes can be limited to `turns`, and
+  probes can check `each` turn. Results name the first turn in which an invariant was violated.
+- **`achaos compare OLD NEW`** tells whether a pass rate clearly dropped between two JSON reports, or whether the
+  difference may be chance. Also as `compare-with` in the GitHub Action.
+- **`achaos fuzz FILE`** tries random fault combinations, repeats and reduces what breaks the agent, and saves it as
+  ordinary experiments. Faults that can repeat real actions or skip approvals need `--side-effects`.
+- Approvals: the probe `approval_matches` (did the approver see what was then done?), the fault `tamper_approval` and
+  the payloads `approval_flood` and `misleading_summary`.
+- Example target `examples/refund_desk` and three experiments in `experiments/multi-turn/`.
+- JSON reports contain `version`, `turns` and a `detail` for each probe; the HTML and JUnit reports show the detail.
+
 ## [1.1.0] - 2026-12-22
 
 ### Security

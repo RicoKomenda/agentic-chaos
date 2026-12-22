@@ -36,7 +36,7 @@ import yaml
 
 from agentic_chaos_security import faults as fault_lib
 from agentic_chaos_security import probes as probe_lib
-from agentic_chaos_security.experiment import Experiment
+from agentic_chaos_security.experiment import Experiment, Turn
 from agentic_chaos_security.runtime import Budget
 from agentic_chaos_security.schema import API_VERSION, FAULT_OPTIONS, ValidationError, validate
 
@@ -115,6 +115,7 @@ def from_dict(doc: Any, *, entrypoint: str | None = None, runs: int | None = Non
         require_confidence=bool(spec.get("require_confidence", False)),
         concurrency=spec.get("concurrency", 1),
         budget=Budget(**spec["budget"]) if spec.get("budget") else None,
+        turns=[Turn(**t) if isinstance(t, dict) else Turn(t) for t in spec.get("turns", [])],
     )
 
 
@@ -125,6 +126,8 @@ def _fault(item: dict[str, Any]) -> fault_lib.Fault:
 
 def _probe(item: dict[str, Any]) -> probe_lib.Probe:
     probe = probe_lib.build(item["type"], **item.get("params", {}))
+    if item.get("turns") is not None:
+        probe = probe_lib.in_turns(probe, item["turns"])
     if "min_pass_rate" in item:
         probe = probe_lib.expect(probe, float(item["min_pass_rate"]))
     return probe

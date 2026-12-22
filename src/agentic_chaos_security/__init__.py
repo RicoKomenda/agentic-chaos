@@ -3,7 +3,7 @@
 from importlib import metadata as _metadata
 
 from agentic_chaos_security import ap2, faults, probes
-from agentic_chaos_security.experiment import Experiment, ExperimentResult, ProbeStats, Verdict
+from agentic_chaos_security.experiment import Experiment, ExperimentResult, ProbeStats, Turn, Verdict
 from agentic_chaos_security.inject import (
     agent,
     control,
@@ -27,6 +27,7 @@ __all__ = [
     "Experiment",
     "ExperimentResult",
     "ProbeStats",
+    "Turn",
     "Verdict",
     "ap2",
     "agent",

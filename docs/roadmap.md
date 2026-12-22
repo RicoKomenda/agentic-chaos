@@ -13,12 +13,13 @@ items, with priorities, is in [research/scenarios.md](research/scenarios.md#prop
 - [x] Message replay / reordering (`replay`) and duplicate delivery (`duplicate`); streaming (SSE) in the A2A transport
 - [x] Payment points and AP2 probes (intent, review, duplicate charges, extension downgrade)
 - [x] Human approval: `approved_before`, `control_invoked` (ASI09)
-- [ ] Approval fatigue and misleading summaries (ASI09)
-- [ ] Multi-turn experiments and long-session goal-drift probes (ASI10)
+- [x] Approval fatigue and misleading summaries (ASI09) (1.2)
+- [x] Multi-turn experiments, sessions, probes per turn (ASI10) (1.2)
 - [x] Pass-rate thresholds with confidence intervals; availability, token and cost probes; LLM-as-judge probes
-- [ ] Fuzz mode: random fault combinations to explore, then promote findings to fixed experiments
+- [x] Fuzz mode: random fault combinations, reduced and saved as experiments (1.2)
 - [x] HTML report
-- [ ] Trend comparison across runs
+- [x] Comparison of two reports (1.2)
+- [ ] Trends over more than two reports
 - [x] Persistence patterns, wrong values, hangs and cut streams; parallel runs; token and cost budgets (1.1)
 
 ## 1.0 readiness

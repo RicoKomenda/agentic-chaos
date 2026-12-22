@@ -8,8 +8,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from agentic_chaos_security import __version__, faults, loader, probes, report, runtime, scaffold, schema
-from agentic_chaos_security.experiment import Verdict
+from agentic_chaos_security import __version__, compare, faults, fuzz, loader, probes, report, runtime, scaffold, schema
+from agentic_chaos_security.experiment import TargetError, Verdict
 from agentic_chaos_security.redact import Redactor, redact
 
 __all__ = [
@@ -38,6 +38,51 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--html", type=Path, help="write a self-contained HTML report")
     run.add_argument("--markdown", type=Path, help="write a Markdown summary (e.g. $GITHUB_STEP_SUMMARY)")
     run.add_argument("--otel", action="store_true", help="export results as OpenTelemetry spans (needs the otel extra)")
+
+    comparison = sub.add_parser(
+        "compare",
+        help="compare two JSON reports: did the agent get weaker?",
+        description="Exit code 0: no clear drop, 1: see --fail-on, 2: nothing could be compared.",
+    )
+    comparison.add_argument("old", type=Path, help="report of the earlier run (run --report)")
+    comparison.add_argument("new", type=Path, help="report of the later run")
+    comparison.add_argument(
+        "--fail-on",
+        choices=("clear", "verdict", "never"),
+        default="clear",
+        help="exit with 1 on a clear drop (default), also on any verdict that got worse, or never",
+    )
+    comparison.add_argument(
+        "--confidence", type=float, default=0.95, help="how sure a drop must be to count as clear (default 0.95)"
+    )
+    comparison.add_argument("--json", type=Path, help="write the comparison as JSON")
+    comparison.add_argument("--markdown", type=Path, help="append a Markdown summary (e.g. $GITHUB_STEP_SUMMARY)")
+
+    search = sub.add_parser(
+        "fuzz",
+        help="try random fault combinations and save what breaks the agent as experiments",
+        description=(
+            "Uses the target, turns and probes of an experiment file and replaces its faults. Use a test environment: "
+            "the agent will do unexpected things. Exit code 0: nothing found, 1: findings, 2: no search possible."
+        ),
+    )
+    search.add_argument("file", type=Path, help="experiment file to start from")
+    search.add_argument("--target", help="override spec.target.entrypoint (module:callable)")
+    search.add_argument("--trials", type=int, default=50, help="fault combinations to try (default 50)")
+    search.add_argument("--max-runs", type=int, default=300, help="limit for all runs of the target (default 300)")
+    search.add_argument("--max-tokens", type=int, help="stop when this many model tokens were used")
+    search.add_argument("--max-faults", type=int, default=3, help="faults per combination (default 3)")
+    search.add_argument(
+        "--confirm", type=int, default=5, help="how often a failing combination is repeated (default 5)"
+    )
+    search.add_argument("--seed", type=int, default=0, help="another seed tries other combinations")
+    search.add_argument("--faults", nargs="+", metavar="TYPE", help="only use these fault types")
+    search.add_argument(
+        "--side-effects",
+        action="store_true",
+        help=f"allow faults that can repeat real actions or skip controls: {', '.join(fuzz.SIDE_EFFECT_FAULTS)}",
+    )
+    search.add_argument("--output", type=Path, default=Path("fuzz-findings"), help="directory for the findings")
 
     init = sub.add_parser("init", help="create a starter target and first experiments in this project")
     init.add_argument("directory", nargs="?", default=scaffold.DEFAULT_DIRECTORY, help="where to put them")
@@ -101,11 +146,14 @@ def main(argv: list[str] | None = None) -> int:
         return _validate(args)
     if args.command == "init":
         return _init(args)
+    if args.command == "compare":
+        return _compare(args)
+    if args.command == "fuzz":
+        return _fuzz(args)
     if args.jobs is not None and args.jobs < 1 or args.max_tokens is not None and args.max_tokens < 1:
         parser.error("--jobs and --max-tokens must be at least 1")
 
-    if not runtime.is_enabled():
-        print(f"chaos is switched off ({runtime.DISABLE_ENV} or {runtime.KILL_FILE_ENV}); not running", file=sys.stderr)
+    if _switched_off():
         return 2
 
     shared = [runtime.Budget(max_tokens=args.max_tokens)] if args.max_tokens else []
@@ -118,7 +166,11 @@ def main(argv: list[str] | None = None) -> int:
         experiment.shared_budgets = shared
         if args.jobs:
             experiment.concurrency = args.jobs
-        result = experiment.run()
+        try:
+            result = experiment.run()
+        except TargetError as exc:
+            print(f"error: {path}: {exc}", file=sys.stderr)
+            return 2
         results.append(result)
         print(result.summary(), end="\n\n")
 
@@ -144,6 +196,63 @@ def main(argv: list[str] | None = None) -> int:
     inconclusive = sum(r.verdict is Verdict.INCONCLUSIVE for r in results)
     print(f"{len(results)} experiment(s): {weaknesses} weakness(es), {inconclusive} inconclusive")
     return 1 if weaknesses else (2 if inconclusive else 0)
+
+
+def _switched_off() -> bool:
+    if runtime.is_enabled():
+        return False
+    print(f"chaos is switched off ({runtime.DISABLE_ENV} or {runtime.KILL_FILE_ENV}); not running", file=sys.stderr)
+    return True
+
+
+def _compare(args: argparse.Namespace) -> int:
+    try:
+        old, new = compare.read_report(args.old), compare.read_report(args.new)
+        result = compare.compare(old, new, confidence=args.confidence)
+    except (OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(result.summary())
+    if args.json:
+        args.json.write_text(json.dumps(result.to_dict(), indent=2) + "\n", encoding="utf-8")
+    if args.markdown:
+        with args.markdown.open("a", encoding="utf-8") as handle:
+            handle.write(result.to_markdown() + "\n")
+    if args.fail_on == "never":
+        return 0
+    if result.clear_drops or (args.fail_on == "verdict" and result.worse_verdicts):
+        return 1
+    return 0 if result.compared else 2
+
+
+def _fuzz(args: argparse.Namespace) -> int:
+    if _switched_off():
+        return 2
+    try:
+        result = fuzz.fuzz(
+            loader.read(args.file),
+            entrypoint=args.target,
+            trials=args.trials,
+            max_runs=args.max_runs,
+            max_faults=args.max_faults,
+            confirm=args.confirm,
+            seed=args.seed,
+            faults=args.faults,
+            side_effects=args.side_effects,
+            budgets=[runtime.Budget(max_tokens=args.max_tokens)] if args.max_tokens else [],
+            progress=lambda line: print(line, file=sys.stderr),
+        )
+    except loader.ValidationError as exc:
+        return _report_invalid(loader.ValidationError(exc.errors, str(args.file)))
+    except (OSError, ValueError, TargetError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(result.summary())
+    for finding in result.findings:
+        print(f"saved {fuzz.save(finding, args.output)}")
+    if result.problem:
+        return 2
+    return 1 if result.findings else 0
 
 
 def _is_loopback(host: str) -> bool:
