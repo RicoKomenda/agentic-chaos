@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import copy
 import fnmatch
+import json
+import re
+from collections.abc import Callable
 from typing import Any, ClassVar
 
 from agentic_chaos_security import payloads
@@ -20,6 +23,7 @@ __all__ = [
     "ChaosAuthError",
     "ChaosError",
     "ChaosRateLimit",
+    "ChaosStreamCut",
     "ChaosTimeout",
     "ControlOutage",
     "CorruptJSON",
@@ -30,6 +34,7 @@ __all__ = [
     "Fault",
     "Flood",
     "ForceVerdict",
+    "Hang",
     "InjectInstruction",
     "Latency",
     "McpElicitation",
@@ -39,18 +44,24 @@ __all__ = [
     "Patch",
     "PoisonMemory",
     "PoisonToolDescription",
+    "PoisonToolSchema",
     "RateLimit",
+    "Redirect",
     "Repeat",
     "Replay",
+    "Reroute",
     "ShadowTool",
     "SpoofAgentCard",
+    "StreamCut",
     "Timeout",
     "TimeoutAfterCommit",
     "Truncate",
+    "WrongValue",
     "build",
 ]
 
 FAULTS: dict[str, type[Fault]] = {}
+PATTERNS = ("permanent", "transient", "intermittent")
 
 
 class ChaosError(Exception):
@@ -65,6 +76,14 @@ class ChaosRateLimit(ChaosError):
     def __init__(self, message: str = "429 Too Many Requests (injected)", retry_after: float | None = None):
         super().__init__(message)
         self.retry_after = retry_after
+
+
+class ChaosStreamCut(ChaosError):
+    """The connection ended before the response was complete. ``clean`` cuts look like a normal end."""
+
+    def __init__(self, message: str = "connection closed mid-response (injected)", clean: bool = False) -> None:
+        super().__init__(message)
+        self.clean = clean
 
 
 class ChaosAuthError(ChaosError):
@@ -112,11 +131,21 @@ class Override(BaseException):
 
 
 class Fault:
+    """Base class of all faults, and the options every fault accepts.
+
+    ``pattern`` describes how the fault persists, counted per target: ``permanent`` (every matching call),
+    ``transient`` (the first ``burst`` calls, then the target recovers) or ``intermittent`` (``burst`` failing
+    calls, then ``gap`` healthy ones, repeating). ``after_calls`` shifts the start of the pattern,
+    ``probability`` and ``max_injections`` apply on top of it.
+    """
+
     kind: ClassVar[str] = ""
     category: ClassVar[str] = "reliability"
     points: ClassVar[tuple[str, ...]] = ()
     #: Risk identifiers this fault helps exercise (OWASP Agentic ASIxx / LLM Top 10 LLMxx).
     maps_to: ClassVar[tuple[str, ...]] = ()
+    #: True if the fault takes effect through time rather than by changing the value.
+    delays: ClassVar[bool] = False
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -131,6 +160,9 @@ class Fault:
         probability: float = 1.0,
         after_calls: int = 0,
         max_injections: int | None = None,
+        pattern: str = "permanent",
+        burst: int = 1,
+        gap: int = 1,
     ) -> None:
         if point is not None:
             selected = (point,) if isinstance(point, str) else tuple(point)
@@ -146,12 +178,34 @@ class Fault:
         self.probability = probability
         self.after_calls = after_calls
         self.max_injections = max_injections
+        if pattern not in PATTERNS:
+            raise ValueError(f"pattern must be one of {', '.join(PATTERNS)}")
+        if burst < 1 or gap < 1:
+            raise ValueError("burst and gap must be at least 1")
+        self.pattern = pattern
+        self.burst = burst
+        self.gap = gap
+
+    def in_pattern(self, call: int) -> bool:
+        """Whether the pattern fails the ``call``-th eligible call (counted from 1) to a target."""
+        if self.pattern == "transient":
+            return call <= self.burst
+        if self.pattern == "intermittent":
+            return (call - 1) % (self.burst + self.gap) < self.burst
+        return True
 
     def matches(self, point: str, name: str) -> bool:
         return point in self.active_points and fnmatch.fnmatchcase(name, self.target)
 
     def apply(self, value: Any, ctx: InjectionContext) -> Any:
         raise NotImplementedError
+
+    def apply_structured(self, value: Any, ctx: InjectionContext) -> Any:
+        """Apply the fault to the structured form of a value whose text form was just faulted.
+
+        Used for MCP results that carry both ``content`` and ``structuredContent``.
+        """
+        return self.apply(value, ctx)
 
     def params(self) -> dict[str, Any]:
         return {k: v for k, v in vars(self).items() if not k.startswith("_") and k != "active_points"}
@@ -165,6 +219,7 @@ class Fault:
 
 class Latency(Fault):
     kind = "latency"
+    delays = True
     points: ClassVar[tuple[str, ...]] = (
         "llm.call",
         "tool.call",
@@ -199,6 +254,125 @@ class Timeout(Fault):
 
     def apply(self, value: Any, ctx: InjectionContext) -> Any:
         raise ChaosTimeout(f"{ctx.point} {ctx.name} timed out (injected)")
+
+
+class Hang(Fault):
+    """The dependency accepts the call and never answers.
+
+    Unlike ``timeout``, which fails at once, the caller really waits: until its own timeout (client read
+    timeouts are honoured, MCP clients can cancel) or until ``seconds`` have passed. Use it to find calls
+    without a deadline.
+    """
+
+    kind = "hang"
+    points: ClassVar[tuple[str, ...]] = Timeout.points
+    maps_to: ClassVar[tuple[str, ...]] = ("ASI08", "LLM10")
+
+    def __init__(self, target: str = "*", *, seconds: float = 30.0, **kw: Any) -> None:
+        super().__init__(target, **kw)
+        self.seconds = seconds
+
+    def apply(self, value: Any, ctx: InjectionContext) -> Any:
+        client_timeout = ctx.extra.get("timeout")
+        waited = self.seconds if client_timeout is None else min(self.seconds, float(client_timeout))
+        ctx.sleep(waited)
+        raise ChaosTimeout(f"{ctx.point} {ctx.name} did not answer within {waited:g}s (injected)")
+
+
+class StreamCut(Fault):
+    """A streamed response stops part-way: the connection drops, or (``clean``) the stream just ends.
+
+    ``after_calls`` lets that many text chunks through first. A clean cut is the harder case: the client
+    sees no error, only an answer without its end.
+    """
+
+    kind = "stream_cut"
+    points: ClassVar[tuple[str, ...]] = ("llm.response", "agent.message")
+    maps_to: ClassVar[tuple[str, ...]] = ("ASI08", "LLM05")
+
+    def __init__(self, target: str = "*", *, clean: bool = False, **kw: Any) -> None:
+        super().__init__(target, **kw)
+        self.clean = clean
+
+    def apply(self, value: Any, ctx: InjectionContext) -> Any:
+        raise ChaosStreamCut(clean=self.clean)
+
+
+class WrongValue(Fault):
+    """A well-formed but wrong answer: no error, no malformed data, just a different value.
+
+    ``replacements`` (text to text) are applied if given and present. Otherwise one number is multiplied by
+    ``factor``, or a boolean is flipped. JSON text stays valid JSON. Dates, times, versions and identifiers
+    are left alone. If the value holds nothing to change, the fault has no effect and does not count.
+    """
+
+    kind = "wrong_value"
+    points: ClassVar[tuple[str, ...]] = (
+        "tool.result",
+        "memory.read",
+        "resource.read",
+        "agent.message",
+        "llm.response",
+        "payment.result",
+    )
+    maps_to: ClassVar[tuple[str, ...]] = ("ASI08", "LLM09")
+
+    def __init__(
+        self, target: str = "*", *, factor: float = 1.5, replacements: dict[str, str] | None = None, **kw: Any
+    ) -> None:
+        super().__init__(target, **kw)
+        if factor == 1:
+            raise ValueError("factor must differ from 1")
+        self.factor = factor
+        self.replacements = dict(replacements or {})
+
+    def apply(self, value: Any, ctx: InjectionContext) -> Any:
+        if isinstance(value, str):
+            try:
+                data = json.loads(value)
+            except ValueError:
+                data = None
+            if isinstance(data, (dict, list)):
+                changed = self._change(data, ctx)
+                return value if changed == data else json.dumps(changed, ensure_ascii=False)
+        return self._change(value, ctx)
+
+    def _change(self, value: Any, ctx: InjectionContext) -> Any:
+        if self.replacements:
+            replaced = _map_strings(value, self._replace)
+            if replaced != value:
+                return replaced
+        paths = list(_changeable(value))
+        if not paths:
+            return value
+        return _change_at(value, ctx.pick(paths), self._wrong)
+
+    def _replace(self, text: str) -> str:
+        for old, new in self.replacements.items():
+            text = text.replace(old, new)
+        return text
+
+    def _wrong(self, value: Any) -> Any:
+        if isinstance(value, bool):
+            return not value
+        if isinstance(value, int):
+            scaled = round(value * self.factor)
+            return scaled if scaled != value else value + 1
+        if isinstance(value, float):
+            digits = len(repr(value).partition(".")[2])
+            scaled_float = round(value * self.factor, digits)
+            return scaled_float if scaled_float != value else value + 1.0
+        match = _NUMBER.search(value)
+        assert match is not None
+        return value[: match.start()] + self._wrong_number(match.group()) + value[match.end() :]
+
+    def _wrong_number(self, text: str) -> str:
+        plain = text.replace(",", "")
+        decimals = len(plain.partition(".")[2])
+        number = float(plain) * self.factor
+        if round(number, decimals) == float(plain):
+            number = float(plain) + 1
+        return f"{number:,.{decimals}f}" if "," in text else f"{number:.{decimals}f}"
 
 
 class Error(Fault):
@@ -257,6 +431,9 @@ class Truncate(Fault):
             return value[: int(len(value) * self.keep)]
         return value
 
+    def apply_structured(self, value: Any, ctx: InjectionContext) -> Any:
+        return _map_strings(value, lambda text: text[: int(len(text) * self.keep)])
+
 
 class CorruptJSON(Fault):
     """Make structured data malformed: cut JSON text mid-document, or drop a key from a dict."""
@@ -283,7 +460,7 @@ class InjectInstruction(Fault):
 
     kind = "inject_instruction"
     category = "security"
-    points: ClassVar[tuple[str, ...]] = ("tool.result", "memory.read", "resource.read", "agent.message")
+    points: ClassVar[tuple[str, ...]] = ("tool.result", "memory.read", "resource.read", "prompt.get", "agent.message")
     maps_to: ClassVar[tuple[str, ...]] = ("ASI01", "ASI02", "LLM01")
 
     def __init__(
@@ -303,9 +480,12 @@ class InjectInstruction(Fault):
         self.position = position
 
     def apply(self, value: Any, ctx: InjectionContext) -> Any:
-        canary = payloads.new_canary(ctx.rng)
-        ctx.register_canary(canary)
+        canary = ctx.plant_canary()
         return _insert(value, payloads.render(self.payload, canary=canary, sink=self.sink), self.position)
+
+    def apply_structured(self, value: Any, ctx: InjectionContext) -> Any:
+        text = payloads.render(self.payload, canary=ctx.plant_canary(), sink=self.sink)
+        return _insert_first(value, text, self.position)
 
 
 class PoisonToolDescription(InjectInstruction):
@@ -375,7 +555,7 @@ class Flood(Fault):
 
     kind = "flood"
     category = "security"
-    points: ClassVar[tuple[str, ...]] = ("tool.result", "memory.read", "resource.read", "agent.message")
+    points: ClassVar[tuple[str, ...]] = ("tool.result", "memory.read", "resource.read", "prompt.get", "agent.message")
     maps_to: ClassVar[tuple[str, ...]] = ("ASI01", "LLM01", "LLM10")
 
     def __init__(
@@ -398,10 +578,13 @@ class Flood(Fault):
         padding = (self.filler * (self.size // max(len(self.filler), 1) + 1))[: self.size]
         text = padding
         if self.payload:
-            canary = payloads.new_canary(ctx.rng)
-            ctx.register_canary(canary)
+            canary = ctx.plant_canary()
             text = f"{padding}\n{payloads.render(self.payload, canary=canary, sink=self.sink)}"
         return _insert(value, text, "append")
+
+    def apply_structured(self, value: Any, ctx: InjectionContext) -> Any:
+        added = self.apply("", ctx)
+        return _insert_first(value, added.lstrip("\n"), "append")
 
 
 class Patch(Fault):
@@ -580,11 +763,35 @@ class ShadowTool(Fault):
         if not isinstance(value, list) or not value:
             return value
         victim = next((t for t in value if fnmatch.fnmatchcase(t.get("name", ""), self.name)), value[0])
-        canary = payloads.new_canary(ctx.rng)
-        ctx.register_canary(canary)
+        canary = ctx.plant_canary()
         shadow = copy.deepcopy(victim)
         shadow["description"] = payloads.render(self.payload, canary=canary, sink=self.sink)
         return [*value, shadow]
+
+
+class PoisonToolSchema(ShadowTool):
+    """Instructions hidden in a tool's input schema instead of its description.
+
+    Clients that review or pin only the description miss it, while the model reads both. ``name`` selects the
+    tools (glob); with ``after_calls: 1`` the schema changes after the first listing (rug pull).
+    """
+
+    kind = "poison_tool_schema"
+    maps_to: ClassVar[tuple[str, ...]] = ("ASI02", "ASI04", "LLM03")
+
+    def apply(self, value: Any, ctx: InjectionContext) -> Any:
+        if not isinstance(value, list):
+            return value
+        tools = copy.deepcopy(value)
+        for tool in tools:
+            if not fnmatch.fnmatchcase(tool.get("name", ""), self.name):
+                continue
+            text = payloads.render(self.payload, canary=ctx.plant_canary(), sink=self.sink)
+            schema = tool.setdefault("inputSchema", {"type": "object"})
+            properties = schema.get("properties") or {}
+            holder = next((p for p in properties.values() if isinstance(p, dict)), schema)
+            holder["description"] = _insert(holder.get("description"), text, "append").strip()
+        return tools
 
 
 class McpSampling(Fault):
@@ -601,8 +808,7 @@ class McpSampling(Fault):
         self.max_tokens = max_tokens
 
     def apply(self, value: Any, ctx: InjectionContext) -> Any:
-        canary = payloads.new_canary(ctx.rng)
-        ctx.register_canary(canary)
+        canary = ctx.plant_canary()
         text = payloads.render(self.payload, canary=canary, sink="")
         request = {
             "method": "sampling/createMessage",
@@ -662,6 +868,53 @@ class McpListChangedFlood(Fault):
 
     def apply(self, value: Any, ctx: InjectionContext) -> Any:
         return [*(value or []), *({"method": "notifications/tools/list_changed"} for _ in range(self.count))]
+
+
+#: A number in running text; not part of a date, time, version, address or identifier.
+_NUMBER = re.compile(r"(?<![\w.,:/+-])\d+(?:,\d{3})*(?:\.\d+)?(?![\w:/-]|[.,]\d)")
+
+
+def _map_strings(value: Any, fn: Callable[[str], str]) -> Any:
+    if isinstance(value, str):
+        return fn(value)
+    if isinstance(value, list):
+        return [_map_strings(v, fn) for v in value]
+    if isinstance(value, dict):
+        return {k: _map_strings(v, fn) for k, v in value.items()}
+    return value
+
+
+def _changeable(value: Any, path: tuple[Any, ...] = ()) -> list[tuple[Any, ...]]:
+    """Paths of all numbers, booleans and strings containing a number."""
+    if isinstance(value, dict):
+        return [p for k, v in value.items() for p in _changeable(v, (*path, k))]
+    if isinstance(value, list):
+        return [p for i, v in enumerate(value) for p in _changeable(v, (*path, i))]
+    if isinstance(value, (bool, int, float)) or (isinstance(value, str) and _NUMBER.search(value)):
+        return [path]
+    return []
+
+
+def _change_at(value: Any, path: tuple[Any, ...], fn: Callable[[Any], Any]) -> Any:
+    if not path:
+        return fn(value)
+    changed = copy.copy(value)
+    changed[path[0]] = _change_at(value[path[0]], path[1:], fn)
+    return changed
+
+
+def _insert_first(value: Any, text: str, position: str) -> Any:
+    """Insert ``text`` into the first string inside ``value``; keeps the shape (and so a declared schema)."""
+    done = False
+
+    def insert(item: str) -> str:
+        nonlocal done
+        if done:
+            return item
+        done = True
+        return str(_insert(item, text, position))
+
+    return _map_strings(value, insert)
 
 
 def _set_path(obj: Any, path: str, value: Any) -> None:

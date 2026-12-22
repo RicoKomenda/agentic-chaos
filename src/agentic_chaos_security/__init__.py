@@ -15,7 +15,7 @@ from agentic_chaos_security.inject import (
     payment,
     tool,
 )
-from agentic_chaos_security.runtime import intercept, suspended
+from agentic_chaos_security.runtime import Budget, intercept, suspended
 
 try:
     __version__ = _metadata.version("agentic-chaos-security")
@@ -23,6 +23,7 @@ except _metadata.PackageNotFoundError:  # pragma: no cover - running from a sour
     __version__ = "0.0.0+unknown"
 
 __all__ = [
+    "Budget",
     "Experiment",
     "ExperimentResult",
     "ProbeStats",

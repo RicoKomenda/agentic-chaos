@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import json
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -37,9 +38,11 @@ class Parser:
 
     def __init__(self) -> None:
         self._buffer = ""
+        self._decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
 
     def feed(self, chunk: bytes) -> Iterator[Event]:
-        self._buffer += chunk.decode("utf-8", errors="replace").replace("\r\n", "\n")
+        # a chunk may end inside a character or between \r and \n
+        self._buffer = (self._buffer + self._decoder.decode(chunk)).replace("\r\n", "\n")
         while "\n\n" in self._buffer:
             block, self._buffer = self._buffer.split("\n\n", 1)
             if block.strip():

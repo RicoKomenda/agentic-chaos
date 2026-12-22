@@ -143,7 +143,9 @@ class McpHttpProxy:
             await self._passthrough(method, forward, body, writer)
             return
 
-        decision = await asyncio.to_thread(self.core.client_request, message)
+        decision = self.core.client_request(message)
+        if decision.delay:
+            await asyncio.sleep(decision.delay)
         if decision.forward is not None:
             message = decision.forward
             body = json.dumps(message).encode()

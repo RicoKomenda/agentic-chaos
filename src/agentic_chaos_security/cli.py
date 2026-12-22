@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from agentic_chaos_security import __version__, faults, loader, probes, report, runtime, schema
+from agentic_chaos_security import __version__, faults, loader, probes, report, runtime, scaffold, schema
 from agentic_chaos_security.experiment import Verdict
 from agentic_chaos_security.redact import Redactor, redact
 
@@ -28,6 +28,8 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("files", nargs="+", type=Path, help="experiment files or directories")
     run.add_argument("--target", help="override spec.target.entrypoint (module:callable)")
     run.add_argument("--runs", type=int, help="override spec.runs")
+    run.add_argument("--jobs", type=int, help="runs at a time, overrides spec.concurrency (target must allow it)")
+    run.add_argument("--max-tokens", type=int, help="stop when all experiments together used this many model tokens")
     run.add_argument("--report", type=Path, help="write a JSON report to this path")
     run.add_argument("--traces", action="store_true", help="include full traces in the JSON report")
     run.add_argument("--no-redact", action="store_true", help="do not redact secrets in the report (unsafe)")
@@ -36,6 +38,10 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--html", type=Path, help="write a self-contained HTML report")
     run.add_argument("--markdown", type=Path, help="write a Markdown summary (e.g. $GITHUB_STEP_SUMMARY)")
     run.add_argument("--otel", action="store_true", help="export results as OpenTelemetry spans (needs the otel extra)")
+
+    init = sub.add_parser("init", help="create a starter target and first experiments in this project")
+    init.add_argument("directory", nargs="?", default=scaffold.DEFAULT_DIRECTORY, help="where to put them")
+    init.add_argument("--force", action="store_true", help="overwrite existing files")
 
     proxy = sub.add_parser(
         "mcp-proxy",
@@ -93,24 +99,32 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "validate":
         return _validate(args)
+    if args.command == "init":
+        return _init(args)
+    if args.jobs is not None and args.jobs < 1 or args.max_tokens is not None and args.max_tokens < 1:
+        parser.error("--jobs and --max-tokens must be at least 1")
 
     if not runtime.is_enabled():
         print(f"chaos is switched off ({runtime.DISABLE_ENV} or {runtime.KILL_FILE_ENV}); not running", file=sys.stderr)
         return 2
 
+    shared = [runtime.Budget(max_tokens=args.max_tokens)] if args.max_tokens else []
     results = []
     for path in loader.expand(args.files):
         try:
             experiment = loader.load(path, entrypoint=args.target, runs=args.runs)
         except loader.ValidationError as exc:
             return _report_invalid(exc)
+        experiment.shared_budgets = shared
+        if args.jobs:
+            experiment.concurrency = args.jobs
         result = experiment.run()
         results.append(result)
         print(result.summary(), end="\n\n")
 
     redactor: Redactor | bool = False if args.no_redact else Redactor(extra_patterns=args.redact_pattern)
-    outputs = {args.junit: report.to_junit, args.html: report.to_html, args.markdown: report.to_markdown}
-    for path, render in outputs.items():
+    outputs = ((args.junit, report.to_junit), (args.html, report.to_html), (args.markdown, report.to_markdown))
+    for path, render in outputs:
         if path:
             mode = "a" if args.markdown and path == args.markdown else "w"  # step summaries are appended to
             with open(path, mode, encoding="utf-8") as handle:
@@ -146,6 +160,19 @@ def _is_loopback(host: str) -> bool:
 def _report_invalid(exc: Exception) -> int:
     print(f"invalid experiment file:\n{exc}", file=sys.stderr)
     return 2
+
+
+def _init(args: argparse.Namespace) -> int:
+    try:
+        written = scaffold.create(args.directory, force=args.force)
+    except (ValueError, FileExistsError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    for path in written:
+        print(f"created  {path.relative_to(Path.cwd())}")
+    print(f"\nNext: achaos run {Path(args.directory, 'experiments').as_posix()}")
+    print("One of the three experiments finds a weakness on purpose. Fix agent.py, or point it at your own agent.")
+    return 0
 
 
 def _validate(args: argparse.Namespace) -> int:

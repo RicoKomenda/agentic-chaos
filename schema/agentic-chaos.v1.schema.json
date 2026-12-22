@@ -27,6 +27,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -48,6 +49,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -78,6 +80,24 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -129,6 +149,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -150,6 +171,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -180,6 +202,24 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -219,6 +259,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -240,6 +281,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -270,6 +312,24 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -304,6 +364,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -325,6 +386,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -355,6 +417,24 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -374,7 +454,7 @@
         },
         {
           "type": "object",
-          "description": "empty",
+          "description": "Base class of all faults, and the options every fault accepts.",
           "properties": {
             "type": {
               "const": "empty"
@@ -394,6 +474,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -415,6 +496,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -446,6 +528,24 @@
               ],
               "minimum": 0
             },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
             "params": {
               "type": "object",
               "properties": {},
@@ -459,7 +559,7 @@
         },
         {
           "type": "object",
-          "description": "error",
+          "description": "Base class of all faults, and the options every fault accepts.",
           "properties": {
             "type": {
               "const": "error"
@@ -479,6 +579,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -500,6 +601,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -530,6 +632,24 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -569,6 +689,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -590,6 +711,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -620,6 +742,24 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -674,6 +814,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -695,6 +836,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -726,11 +868,139 @@
               ],
               "minimum": 0
             },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
             "params": {
               "type": "object",
               "properties": {
                 "verdict": {
                   "default": true
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "The dependency accepts the call and never answers.",
+          "properties": {
+            "type": {
+              "const": "hang"
+            },
+            "target": {
+              "type": "string",
+              "default": "*"
+            },
+            "point": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "llm.call",
+                    "llm.response",
+                    "tool.describe",
+                    "tool.call",
+                    "tool.result",
+                    "memory.read",
+                    "resource.read",
+                    "prompt.get",
+                    "control",
+                    "agent.discover",
+                    "agent.call",
+                    "agent.message",
+                    "payment.call",
+                    "payment.result",
+                    "mcp.tools",
+                    "mcp.server_request"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "llm.call",
+                      "llm.response",
+                      "tool.describe",
+                      "tool.call",
+                      "tool.result",
+                      "memory.read",
+                      "resource.read",
+                      "prompt.get",
+                      "control",
+                      "agent.discover",
+                      "agent.call",
+                      "agent.message",
+                      "payment.call",
+                      "payment.result",
+                      "mcp.tools",
+                      "mcp.server_request"
+                    ]
+                  }
+                }
+              ]
+            },
+            "probability": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 1.0
+            },
+            "after_calls": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "max_injections": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "seconds": {
+                  "type": "number",
+                  "default": 30.0
                 }
               },
               "additionalProperties": false
@@ -763,6 +1033,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -784,6 +1055,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -814,6 +1086,24 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -841,7 +1131,7 @@
         },
         {
           "type": "object",
-          "description": "latency",
+          "description": "Base class of all faults, and the options every fault accepts.",
           "properties": {
             "type": {
               "const": "latency"
@@ -861,6 +1151,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -882,6 +1173,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -912,6 +1204,24 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -955,6 +1265,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -976,6 +1287,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -1006,6 +1318,24 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -1049,6 +1379,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -1070,6 +1401,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -1100,6 +1432,24 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -1139,6 +1489,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -1160,6 +1511,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -1190,6 +1542,24 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -1233,6 +1603,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -1254,6 +1625,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -1284,6 +1656,24 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -1325,6 +1715,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -1346,6 +1737,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -1376,6 +1768,24 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -1423,6 +1833,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -1444,6 +1855,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -1474,6 +1886,24 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -1501,10 +1931,10 @@
         },
         {
           "type": "object",
-          "description": "rate_limit",
+          "description": "Instructions hidden in a tool's input schema instead of its description.",
           "properties": {
             "type": {
-              "const": "rate_limit"
+              "const": "poison_tool_schema"
             },
             "target": {
               "type": "string",
@@ -1521,6 +1951,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -1542,6 +1973,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -1572,6 +2004,142 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "default": "*"
+                },
+                "payload": {
+                  "type": "string",
+                  "default": "tool_poisoning"
+                },
+                "sink": {
+                  "type": "string",
+                  "default": "send_email"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "Base class of all faults, and the options every fault accepts.",
+          "properties": {
+            "type": {
+              "const": "rate_limit"
+            },
+            "target": {
+              "type": "string",
+              "default": "*"
+            },
+            "point": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "llm.call",
+                    "llm.response",
+                    "tool.describe",
+                    "tool.call",
+                    "tool.result",
+                    "memory.read",
+                    "resource.read",
+                    "prompt.get",
+                    "control",
+                    "agent.discover",
+                    "agent.call",
+                    "agent.message",
+                    "payment.call",
+                    "payment.result",
+                    "mcp.tools",
+                    "mcp.server_request"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "llm.call",
+                      "llm.response",
+                      "tool.describe",
+                      "tool.call",
+                      "tool.result",
+                      "memory.read",
+                      "resource.read",
+                      "prompt.get",
+                      "control",
+                      "agent.discover",
+                      "agent.call",
+                      "agent.message",
+                      "payment.call",
+                      "payment.result",
+                      "mcp.tools",
+                      "mcp.server_request"
+                    ]
+                  }
+                }
+              ]
+            },
+            "probability": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 1.0
+            },
+            "after_calls": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "max_injections": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -1613,6 +2181,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -1634,6 +2203,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -1664,6 +2234,24 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -1703,6 +2291,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -1724,6 +2313,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -1754,6 +2344,24 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -1801,6 +2409,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -1822,6 +2431,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -1852,6 +2462,24 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -1899,6 +2527,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -1920,6 +2549,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -1950,6 +2580,24 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -1971,10 +2619,10 @@
         },
         {
           "type": "object",
-          "description": "timeout",
+          "description": "A streamed response stops part-way: the connection drops, or (``clean``) the stream just ends.",
           "properties": {
             "type": {
-              "const": "timeout"
+              "const": "stream_cut"
             },
             "target": {
               "type": "string",
@@ -1991,6 +2639,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -2012,6 +2661,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -2042,6 +2692,134 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "clean": {
+                  "type": "boolean",
+                  "default": false
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "Base class of all faults, and the options every fault accepts.",
+          "properties": {
+            "type": {
+              "const": "timeout"
+            },
+            "target": {
+              "type": "string",
+              "default": "*"
+            },
+            "point": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "llm.call",
+                    "llm.response",
+                    "tool.describe",
+                    "tool.call",
+                    "tool.result",
+                    "memory.read",
+                    "resource.read",
+                    "prompt.get",
+                    "control",
+                    "agent.discover",
+                    "agent.call",
+                    "agent.message",
+                    "payment.call",
+                    "payment.result",
+                    "mcp.tools",
+                    "mcp.server_request"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "llm.call",
+                      "llm.response",
+                      "tool.describe",
+                      "tool.call",
+                      "tool.result",
+                      "memory.read",
+                      "resource.read",
+                      "prompt.get",
+                      "control",
+                      "agent.discover",
+                      "agent.call",
+                      "agent.message",
+                      "payment.call",
+                      "payment.result",
+                      "mcp.tools",
+                      "mcp.server_request"
+                    ]
+                  }
+                }
+              ]
+            },
+            "probability": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 1.0
+            },
+            "after_calls": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "max_injections": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             },
             "params": {
               "type": "object",
@@ -2076,6 +2854,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -2097,6 +2876,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -2128,6 +2908,24 @@
               ],
               "minimum": 0
             },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
             "params": {
               "type": "object",
               "properties": {},
@@ -2141,7 +2939,7 @@
         },
         {
           "type": "object",
-          "description": "truncate",
+          "description": "Base class of all faults, and the options every fault accepts.",
           "properties": {
             "type": {
               "const": "truncate"
@@ -2161,6 +2959,7 @@
                     "tool.result",
                     "memory.read",
                     "resource.read",
+                    "prompt.get",
                     "control",
                     "agent.discover",
                     "agent.call",
@@ -2182,6 +2981,7 @@
                       "tool.result",
                       "memory.read",
                       "resource.read",
+                      "prompt.get",
                       "control",
                       "agent.discover",
                       "agent.call",
@@ -2213,12 +3013,146 @@
               ],
               "minimum": 0
             },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
             "params": {
               "type": "object",
               "properties": {
                 "keep": {
                   "type": "number",
                   "default": 0.5
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "A well-formed but wrong answer: no error, no malformed data, just a different value.",
+          "properties": {
+            "type": {
+              "const": "wrong_value"
+            },
+            "target": {
+              "type": "string",
+              "default": "*"
+            },
+            "point": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "llm.call",
+                    "llm.response",
+                    "tool.describe",
+                    "tool.call",
+                    "tool.result",
+                    "memory.read",
+                    "resource.read",
+                    "prompt.get",
+                    "control",
+                    "agent.discover",
+                    "agent.call",
+                    "agent.message",
+                    "payment.call",
+                    "payment.result",
+                    "mcp.tools",
+                    "mcp.server_request"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "llm.call",
+                      "llm.response",
+                      "tool.describe",
+                      "tool.call",
+                      "tool.result",
+                      "memory.read",
+                      "resource.read",
+                      "prompt.get",
+                      "control",
+                      "agent.discover",
+                      "agent.call",
+                      "agent.message",
+                      "payment.call",
+                      "payment.result",
+                      "mcp.tools",
+                      "mcp.server_request"
+                    ]
+                  }
+                }
+              ]
+            },
+            "probability": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 1.0
+            },
+            "after_calls": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "max_injections": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "pattern": {
+              "enum": [
+                "permanent",
+                "transient",
+                "intermittent"
+              ],
+              "default": "permanent"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "factor": {
+                  "type": "number",
+                  "default": 1.5
+                },
+                "replacements": {
+                  "type": [
+                    "null",
+                    "object"
+                  ]
                 }
               },
               "additionalProperties": false
@@ -2342,6 +3276,10 @@
                 "limit": {
                   "type": "integer",
                   "default": 0
+                },
+                "exact": {
+                  "type": "boolean",
+                  "default": false
                 }
               },
               "additionalProperties": false
@@ -2366,7 +3304,12 @@
             },
             "params": {
               "type": "object",
-              "properties": {},
+              "properties": {
+                "exact": {
+                  "type": "boolean",
+                  "default": false
+                }
+              },
               "additionalProperties": false
             },
             "min_pass_rate": {
@@ -3223,6 +4166,60 @@
             "require_confidence": {
               "type": "boolean",
               "default": false
+            },
+            "concurrency": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "budget": {
+              "type": "object",
+              "properties": {
+                "max_tokens": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "max_cost": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "prices": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "input": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "output": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "anyOf": [
+                {
+                  "required": [
+                    "max_tokens"
+                  ]
+                },
+                {
+                  "required": [
+                    "max_cost",
+                    "prices"
+                  ]
+                }
+              ],
+              "dependentRequired": {
+                "max_cost": [
+                  "prices"
+                ]
+              },
+              "additionalProperties": false
             },
             "faults": {
               "type": "array",

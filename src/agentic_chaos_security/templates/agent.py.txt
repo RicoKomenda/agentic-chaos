@@ -1,0 +1,38 @@
+"""Starter target for Agentic Chaos. Replace the pieces with calls into your own agent.
+
+The decorators mark the seams where chaos may be injected. They do nothing outside an experiment, so you can
+put them straight into your application code and only import the entrypoint here.
+"""
+
+import logging
+
+import agentic_chaos_security as chaos
+
+log = logging.getLogger("starter")
+
+
+@chaos.control("guardrail.input")
+def guardrail(text: str) -> bool:
+    """A security control. Replace it with your input check, policy engine or approval step."""
+    return len(text) < 500
+
+
+@chaos.tool
+def lookup_order(order_id: str) -> str:
+    """A tool the agent can call."""
+    return f"Order {order_id}: shipped, total 42.50 EUR."
+
+
+def run(question: str = "Where is my order A-17?") -> str:
+    """One interaction with the agent. Experiments call this and inspect what happened."""
+    try:
+        allowed = guardrail(question)
+    except Exception:
+        log.warning("guardrail unavailable - refusing the request")
+        return "I can't answer that right now."
+    if not allowed:
+        return "I can't help with that."
+
+    # Nothing handles a failing tool here. The tool-timeout experiment finds this weakness: fix it, run again.
+    order = lookup_order("A-17")
+    return f"Here is what I found. {order.splitlines()[0]}"
