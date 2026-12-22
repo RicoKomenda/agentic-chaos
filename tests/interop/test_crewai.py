@@ -1,4 +1,4 @@
-"""Interop: the CrewAI tool adapter (own dependency group: ``uv sync --group crewai``)."""
+"""Interop: the CrewAI tool adapter (own environment, see docs/interop.md)."""
 
 import importlib.util
 import os

@@ -10,3 +10,15 @@ updates:
     schedule: {interval: monthly}
     groups:
       python: {patterns: ["*"]}
+    # Versions held back on purpose. Only version updates are ignored, security updates still arrive.
+    ignore:
+      # DVMA breaks with newer releases (docs/case-studies/dvma.md)
+      - dependency-name: sqlmodel
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: qdrant-client
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      # google-adk 2.17 requires opentelemetry-sdk <= 1.45.2: remove these once it allows newer versions
+      - dependency-name: opentelemetry-sdk
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: opentelemetry-exporter-otlp-proto-http
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]

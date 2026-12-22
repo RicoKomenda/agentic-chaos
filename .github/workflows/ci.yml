@@ -59,15 +59,14 @@ jobs:
       - run: uv run pytest -m interop -v
 
   crewai:
-    # CrewAI needs older versions of packages the interop group uses, hence its own environment
+    # CrewAI needs older versions of packages the interop group uses, hence its own environment, outside uv.lock
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.13"
-      - run: uv sync --group crewai
-      - run: uv run pytest -v tests/interop/test_crewai.py
+      - run: uv run --isolated --no-dev --with crewai==1.15.54 --with pytest pytest -v tests/interop/test_crewai.py
 
   action:
     runs-on: ubuntu-latest
