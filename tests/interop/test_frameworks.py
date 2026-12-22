@@ -102,3 +102,92 @@ def test_pydantic_ai_agent_with_test_model():
         result = agent.run_sync("Summarise the page")
     assert PAGE[: len(PAGE) // 2] in str(result.output) and PAGE not in str(result.output)
     assert session.trace.of("tool.call", "fetch_page")
+
+
+# --- Claude Agent SDK ----------------------------------------------------------------------------
+
+
+def test_claude_agent_sdk_tools_through_the_sdk_mcp_server():
+    sdk = pytest.importorskip("claude_agent_sdk")
+    mcp = pytest.importorskip("mcp")
+
+    from agentic_chaos_security.integrations.claude_agent_sdk import instrument_tools
+
+    @sdk.tool("fetch_page", "Fetch a web page", {"url": str})
+    async def fetch(args):
+        return {"content": [{"type": "text", "text": PAGE}]}
+
+    async def call():
+        server = sdk.create_sdk_mcp_server("demo", tools=instrument_tools([fetch]))["instance"]
+        async with mcp.Client(server) as client:
+            return await client.call_tool("fetch_page", {"url": "https://example.com"})
+
+    session = Session([faults.Truncate("fetch_page", keep=0.5)])
+    with bound(session):
+        result = asyncio.run(call())
+    assert result.content[0].text == PAGE[: len(PAGE) // 2] and not result.is_error
+    assert session.trace.of("tool.call", "fetch_page")[0].data["kwargs"] == {"url": "https://example.com"}
+
+    with bound(Session([faults.Timeout("fetch_page")])):
+        failed = asyncio.run(call())
+    assert failed.is_error and "timed out" in failed.content[0].text  # the model sees an error result
+
+    assert asyncio.run(call()).content[0].text == PAGE  # inert outside a session
+
+
+# --- Google ADK ------------------------------------------------------------------------------------
+
+
+def adk_reply(tools):
+    """Run a real ADK agent with a scripted model: it calls the first tool, then repeats the tool's result."""
+    from google.adk.agents import LlmAgent
+    from google.adk.models import BaseLlm, LlmResponse
+    from google.adk.runners import InMemoryRunner
+    from google.genai import types
+
+    class Scripted(BaseLlm):
+        async def generate_content_async(self, llm_request, stream=False):
+            last = llm_request.contents[-1].parts[-1]
+            if last.function_response:
+                part = types.Part(text=json.dumps(last.function_response.response))
+            else:
+                name = next(iter(llm_request.tools_dict))
+                part = types.Part(function_call=types.FunctionCall(name=name, args={"url": "https://example.com"}))
+            yield LlmResponse(content=types.Content(role="model", parts=[part]))
+
+    agent = LlmAgent(name="assistant", model=Scripted(model="scripted"), tools=tools)
+
+    async def main():
+        runner = InMemoryRunner(agent=agent, app_name="demo")
+        await runner.session_service.create_session(app_name="demo", user_id="u", session_id="s")
+        message = types.Content(role="user", parts=[types.Part(text="Summarise the page")])
+        texts = []
+        async for event in runner.run_async(user_id="u", session_id="s", new_message=message):
+            texts += [p.text for p in (event.content.parts if event.content else []) if p.text]
+        return texts[-1]
+
+    return asyncio.run(main())
+
+
+def test_google_adk_agent_with_scripted_model():
+    pytest.importorskip("google.adk")
+    from google.adk.tools import FunctionTool
+
+    from agentic_chaos_security.integrations.google_adk import instrument_tools
+
+    for source in (fetch_page, FunctionTool(fetch_page)):
+        session = Session([faults.Truncate("fetch_page", keep=0.5)])
+        with bound(session):
+            reply = adk_reply(instrument_tools([source]))
+        assert PAGE[: len(PAGE) // 2] in reply and PAGE not in reply
+        assert session.trace.of("tool.call", "fetch_page")[0].data["kwargs"] == {"url": "https://example.com"}
+        assert PAGE in adk_reply(instrument_tools([source]))  # inert outside a session
+
+
+def test_google_adk_tool_errors_end_the_run():
+    """Finding (ADK 2.17): without on_tool_error_callback, a tool timeout is raised out of run_async."""
+    pytest.importorskip("google.adk")
+    from agentic_chaos_security.integrations.google_adk import instrument_tools
+
+    with bound(Session([faults.Timeout("fetch_page")])), pytest.raises(TimeoutError):
+        adk_reply(instrument_tools([fetch_page]))

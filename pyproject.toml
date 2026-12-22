@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agentic-chaos-security"
-version = "1.0.0"
+version = "1.1.0"
 description = "Security chaos engineering for AI agents and LLM applications."
 readme = "README.md"
 license = "Apache-2.0"
@@ -25,6 +25,7 @@ classifiers = [
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Typing :: Typed",
 ]
 dependencies = ["pyyaml>=6"]
@@ -63,12 +64,18 @@ dev = [
     "opentelemetry-sdk>=1.25",
     "opentelemetry-exporter-otlp-proto-http>=1.25",
 ]
+# CrewAI pins older versions of packages the interop group needs, and does not support Python 3.14 yet
+crewai = [
+    "crewai>=1.15.54 ; python_full_version < '3.14'",
+]
 docs = [
     "mkdocs-material>=9.7.7",
 ]
 interop = [
     "a2a-sdk>=1.2.1",
     "anthropic>=1.11.0",
+    "claude-agent-sdk>=0.2.202",
+    "google-adk>=2.17.1 ; python_full_version >= '3.11'",
     "langchain-core>=1.6.6",
     "langgraph>=1.2.12",
     "mcp>=2.2.0",
@@ -76,6 +83,20 @@ interop = [
     "openai-agents>=0.23.1",
     "pydantic-ai-slim>=2.53.0",
     "uvicorn>=0.54.0",
+]
+
+[tool.uv]
+conflicts = [
+  [{ group = "crewai" }, { group = "interop" }],
+  [{ group = "crewai" }, { group = "case-studies" }],
+]
+
+[tool.hatch.build.targets.sdist]
+# an explicit list, so that unrelated files lying around in a checkout never end up in a release
+include = [
+  "/src", "/tests", "/examples", "/experiments", "/schema", "/docs",
+  "/README.md", "/CHANGELOG.md", "/CONTRIBUTING.md", "/GOVERNANCE.md", "/MAINTAINERS.md", "/LICENSE",
+  "/mkdocs.yml", "/action.yml", "/uv.lock",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -97,6 +118,12 @@ files = ["src/agentic_chaos_security"]
 # transports are built per httpx-compatible module (httpx or httpx2), so its classes are typed as Any there
 module = ["agentic_chaos_security.integrations.*"]
 warn_return_any = false
+
+[[tool.mypy.overrides]]
+# CrewAI cannot be installed next to the interop group; google-adk ships no type information for its tools
+module = ["crewai.*", "google.adk.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
 
 [tool.ruff]
 line-length = 120
