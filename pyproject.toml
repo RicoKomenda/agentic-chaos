@@ -48,6 +48,7 @@ Changelog = "https://github.com/RicoKomenda/agentic-chaos/blob/main/CHANGELOG.md
 Issues = "https://github.com/RicoKomenda/agentic-chaos/issues"
 
 [dependency-groups]
+# the versions DVMA itself pins: newer ones break it (see docs/case-studies/dvma.md)
 case-studies = [
     "pydantic-settings>=2.15.0",
     "qdrant-client==1.12.1",
@@ -64,10 +65,6 @@ dev = [
     "opentelemetry-sdk>=1.25",
     "opentelemetry-exporter-otlp-proto-http>=1.25",
 ]
-# CrewAI pins older versions of packages the interop group needs, and does not support Python 3.14 yet
-crewai = [
-    "crewai>=1.15.54 ; python_full_version < '3.14'",
-]
 docs = [
     "mkdocs-material>=9.7.7",
 ]
@@ -83,12 +80,6 @@ interop = [
     "openai-agents>=0.23.1",
     "pydantic-ai-slim>=2.53.0",
     "uvicorn>=0.54.0",
-]
-
-[tool.uv]
-conflicts = [
-  [{ group = "crewai" }, { group = "interop" }],
-  [{ group = "crewai" }, { group = "case-studies" }],
 ]
 
 [tool.hatch.build.targets.sdist]

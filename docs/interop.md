@@ -7,8 +7,8 @@ suite lives in `tests/interop/` and runs in CI (jobs `interop` and `crewai`).
 uv sync --group interop
 uv run pytest -m interop
 
-uv sync --group crewai            # separate: CrewAI conflicts with the packages above, needs Python < 3.14
-uv run pytest tests/interop/test_crewai.py
+# separate: CrewAI conflicts with the packages above, and needs Python < 3.14
+uv run --isolated --no-dev -p 3.13 --with crewai --with pytest pytest tests/interop/test_crewai.py
 ```
 
 | Component | Versions tested | What is covered |

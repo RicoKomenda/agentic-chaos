@@ -13,25 +13,27 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  interop:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {group: interop, python: "3.12", tests: "tests"}
-          - {group: crewai, python: "3.13", tests: "tests/interop/test_crewai.py"}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.12"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
       - run: uv lock --upgrade
-      - run: uv sync --group ${{ matrix.group }}
+      - run: uv sync --group interop
       - run: uv pip list
-      - if: matrix.group == 'interop'
-        run: uv run mypy
-      - run: uv run pytest ${{ matrix.tests }}
+      - run: uv run mypy
+      - run: uv run pytest
+
+  crewai:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+      - run: uv run --isolated --no-dev --with crewai --with pytest pytest -v tests/interop/test_crewai.py
