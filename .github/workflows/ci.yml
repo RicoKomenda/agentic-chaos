@@ -43,6 +43,7 @@ jobs:
           uv run agentic-chaos-security run experiments/*.yaml --target examples.mailbot.agent:hardened
           uv run agentic-chaos-security run experiments/mcp --target examples.mcp_demo.host:hardened
           uv run agentic-chaos-security run experiments/multi-agent experiments/ap2 --target examples.shopper.agent:hardened
+          uv run agentic-chaos-security run experiments/multi-turn --target examples.refund_desk.agent:hardened
 
   interop:
     runs-on: ubuntu-latest
@@ -88,4 +89,19 @@ jobs:
       - shell: bash
         env:
           CODE: ${{ steps.naive.outputs.exit-code }}
+        run: test "$CODE" = "1"
+      - shell: bash
+        run: agentic-chaos-security run experiments/asi08-tool-outage.yaml --runs 6 --target examples.mailbot.agent:hardened --report old.json
+      - name: Naive agent is a clear drop from the hardened one
+        id: drop
+        uses: ./
+        with:
+          experiments: experiments/asi08-tool-outage.yaml
+          runs: "6"
+          compare-with: old.json
+          fail-on: never
+          report-name: self-test-compare
+      - shell: bash
+        env:
+          CODE: ${{ steps.drop.outputs.compare-exit-code }}
         run: test "$CODE" = "1"

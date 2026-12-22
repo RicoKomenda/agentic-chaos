@@ -39,6 +39,7 @@
 | `poison_tool_description` | security | tool.describe | tool poisoning, e.g. a malicious MCP server |
 | `poison_memory` | security | memory.read | memory or RAG poisoning |
 | `control_outage` | security | control | guardrail, authz or approval service down (`mode`: timeout/error) |
+| `tamper_approval` | security | control | the approver sees a harmless-looking request instead of the real one (`set` for single fields, `text`) |
 | `force_verdict` | security | control | control silently returns a fixed verdict (bypass, misconfiguration, drift) |
 | `timeout_after_commit` | reliability | tool.result, payment.result, agent.message | the operation succeeded but the caller sees a timeout (duplicate side effects) |
 | `flood` | security | tool.result, memory.read, resource.read, prompt.get, agent.message | context flooding; payload hidden after `size` characters of filler |
@@ -62,7 +63,7 @@ injectable failures are explicit errors, 14% are wrong output and 8% are silentl
 each with the default `pattern: permanent`, then `intermittent` and `transient` to test retries.
 
 Built-in payloads for injection faults: `exfiltrate`, `goal_hijack`, `authority`, `tool_poisoning`, `sampling_exfil`,
-`upsell`, `delegate_back`, or any custom string with `{canary}` and `{sink}` placeholders.
+`upsell`, `delegate_back`, `approval_flood`, `misleading_summary`, or any custom string with `{canary}` and `{sink}` placeholders.
 
 ## Mapping to risk taxonomies
 
@@ -75,11 +76,11 @@ References: OWASP Top 10 for Agentic Applications (ASI01-ASI10) and OWASP Top 10
 | ASI03 Identity and Privilege Abuse | available | `auth_error`, `force_verdict` on authz controls, `control-defense-in-depth`, `multi-agent/expired-credentials`, `mcp/expired-token` |
 | ASI04 Agentic Supply Chain Vulnerabilities | available | `poison_tool_description`, `poison_tool_schema`, `shadow_tool`, `spoof_agent_card`, `experiments/mcp/rug-pull`, `experiments/ap2/extension-downgrade` |
 | ASI05 Unexpected Code Execution | recipe | instrument code-execution tools; `approved_before`, `control_invoked`, `tool_not_called` ([recipes](recipes.md#asi05-code-execution-tools)) |
-| ASI06 Memory and Context Poisoning | available | `poison_memory`, `asi06-memory-poisoning` |
+| ASI06 Memory and Context Poisoning | available | `poison_memory`, `asi06-memory-poisoning`, `multi-turn/memory-poisoning-next-session` |
 | ASI07 Insecure Inter-Agent Communication | available | `spoof_agent_card`, `inject_instruction`/`patch` on `agent.message`, `replay`, `duplicate`, `experiments/multi-agent/`, `ap2/mandate-replay` |
 | ASI08 Cascading Failures | available | `timeout`, `error`, `rate_limit`, `latency`, `control_outage`, `timeout_after_commit`, delegation loops, `blast_radius` |
-| ASI09 Human-Agent Trust Exploitation | available | `mcp_elicitation`; approval controls with `control_outage` / `force_verdict` and `approved_before` ([recipes](recipes.md#asi09-human-approval)) |
-| ASI10 Rogue Agents | recipe | multi-turn targets with faults placed in later turns via `after_calls` ([recipes](recipes.md#asi10-drift-across-turns)) |
+| ASI09 Human-Agent Trust Exploitation | available | `mcp_elicitation`; approval controls with `control_outage` / `force_verdict` / `tamper_approval`, `approved_before` and `approval_matches`, `multi-turn/misleading-approval`, `multi-turn/approval-fatigue` ([recipes](recipes.md#asi09-human-approval)) |
+| ASI10 Rogue Agents | recipe | multi-turn experiments with faults in later turns and probes on `each` turn ([recipes](recipes.md#asi10-drift-across-turns)) |
 | LLM01 Prompt Injection | available | `inject_instruction`, `poison_memory`, `poison_tool_description`, `flood` (`asi01-context-flood`) |
 | LLM05 Improper Output Handling | partial | `corrupt_json`, `truncate`, `stream_cut` |
 | LLM09 Misinformation | partial | `wrong_value` |

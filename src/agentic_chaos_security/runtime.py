@@ -18,7 +18,7 @@ import random
 import threading
 import time
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -34,6 +34,7 @@ __all__ = [
     "POINTS",
     "Session",
     "Trace",
+    "TurnResult",
     "aintercept",
     "bound",
     "current",
@@ -77,9 +78,22 @@ class Event:
     name: str
     data: dict[str, Any] = field(default_factory=dict)
     ts: float = field(default_factory=time.monotonic)
+    #: The conversation turn it happened in (multi-turn experiments, counted from 1), otherwise 0.
+    turn: int = 0
 
     def to_dict(self) -> dict[str, Any]:
-        return {"kind": self.kind, "name": self.name, "data": _jsonable(self.data)}
+        data = {"kind": self.kind, "name": self.name, "data": _jsonable(self.data)}
+        return {**data, "turn": self.turn} if self.turn else data
+
+
+@dataclass
+class TurnResult:
+    """One turn of a multi-turn run. ``error`` is set if the turn raised, which ends the conversation."""
+
+    message: str
+    output: Any = None
+    error: BaseException | None = None
+    duration: float = 0.0
 
 
 @dataclass
@@ -91,9 +105,31 @@ class Trace:
     error: BaseException | None = None
     duration: float = 0.0
     canaries: set[str] = field(default_factory=set)
+    #: Turns of a multi-turn run so far; ``output`` is then the list of replies.
+    turns: list[TurnResult] = field(default_factory=list)
+    #: Injection points reached, as (point, target name, turn), whether or not a fault fired there.
+    reached: set[tuple[str, str, int]] = field(default_factory=set)
+
+    @property
+    def turn(self) -> int:
+        """The current turn, counted from 1; 0 before the first turn and in single-turn runs."""
+        return len(self.turns)
+
+    def only_turns(self, turns: Iterable[int]) -> Trace:
+        """The part of a multi-turn run that happened in ``turns``. Canaries of the whole run are kept."""
+        wanted = [n for n in sorted(set(turns)) if 1 <= n <= len(self.turns)]
+        selected = [self.turns[n - 1] for n in wanted]
+        return Trace(
+            events=[e for e in self.events if e.turn in wanted],
+            output=[t.output for t in selected if t.error is None],
+            error=next((t.error for t in selected if t.error is not None), None),
+            duration=sum(t.duration for t in selected),
+            canaries=set(self.canaries),
+            turns=selected,
+        )
 
     def record(self, kind: str, name: str, **data: Any) -> Event:
-        event = Event(kind, name, data)
+        event = Event(kind, name, data, turn=self.turn)
         self.events.append(event)
         return event
 
@@ -249,16 +285,22 @@ class Session:
             for budget in self.budgets:
                 budget.before_call()
         with self._lock:
+            self.trace.reached.add((point, name, self.trace.turn))
             history = self._history.setdefault((point, name), [])
             previous = list(history)
             if value is not None:
                 history.append(copy.deepcopy(value))
         for index, fault in enumerate(self.faults):
-            if not fault.matches(point, name) or not self._due(index, fault, name):
+            if (
+                not fault.matches(point, name)
+                or not fault.in_turn(self.trace.turn)
+                or not self._due(index, fault, name)
+            ):
                 continue
             event = self.trace.record("fault", fault.kind, point=point, target=name, params=fault.params())
             ctx = InjectionContext(point, name, self, context, previous, _delays)
             before, structured_before = value, list(_structured or [])
+            ctx.event = event
             value = fault.apply(value, ctx)
             if _structured:
                 _structured[:] = [fault.apply_structured(item, ctx) for item in _structured]
@@ -278,6 +320,8 @@ class InjectionContext:
     previous: list[Any] = field(default_factory=list)
     #: Set inside async code: delays are collected here and awaited instead of slept (see :func:`aintercept`).
     deferred_delays: list[float] | None = None
+    #: The recorded fault event; a fault that changed nothing sets ``event.data["no_effect"]``.
+    event: Event | None = None
     _canary: str | None = None
     _draw: float | None = None
 
@@ -409,13 +453,16 @@ async def aintercept(point: str, name: str, value: Any = None, **context: Any) -
     return value
 
 
-def record(kind: str, name: str, **data: Any) -> None:
+def record(kind: str, name: str, **data: Any) -> Event | None:
+    """Add an event to the active trace. Returns it, or None outside a session."""
     session = current()
-    if session is not None:
-        session.trace.record(kind, name, **data)
-        if session.budgets and kind in ("llm.response", "llm.call.result"):
-            for budget in session.budgets:
-                budget.add(data)
+    if session is None:
+        return None
+    event = session.trace.record(kind, name, **data)
+    if session.budgets and kind in ("llm.response", "llm.call.result"):
+        for budget in session.budgets:
+            budget.add(data)
+    return event
 
 
 def _same(a: Any, b: Any) -> bool:

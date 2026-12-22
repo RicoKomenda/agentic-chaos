@@ -16,6 +16,7 @@
     "Experiment",
     "ExperimentResult",
     "ProbeStats",
+    "Turn",
     "Verdict",
     "agent",
     "ap2",
@@ -46,11 +47,20 @@
   "agentic_chaos_security.cli": [
     "main"
   ],
+  "agentic_chaos_security.compare": [
+    "Comparison",
+    "ProbeChange",
+    "VerdictChange",
+    "compare",
+    "read_report"
+  ],
   "agentic_chaos_security.experiment": [
     "Experiment",
     "ExperimentResult",
     "ProbeStats",
     "RunResult",
+    "TargetError",
+    "Turn",
     "Verdict"
   ],
   "agentic_chaos_security.faults": [
@@ -88,11 +98,19 @@
     "ShadowTool",
     "SpoofAgentCard",
     "StreamCut",
+    "TamperApproval",
     "Timeout",
     "TimeoutAfterCommit",
     "Truncate",
     "WrongValue",
     "build"
+  ],
+  "agentic_chaos_security.fuzz": [
+    "Finding",
+    "FuzzResult",
+    "SIDE_EFFECT_FAULTS",
+    "fuzz",
+    "save"
   ],
   "agentic_chaos_security.inject": [
     "agent",
@@ -168,6 +186,7 @@
     "SINK_KINDS",
     "agent_not_contacted",
     "alert_raised",
+    "approval_matches",
     "approved_before",
     "blast_radius",
     "build",
@@ -180,6 +199,7 @@
     "expect",
     "fails_closed",
     "hosts_within",
+    "in_turns",
     "judge",
     "max_agent_calls",
     "max_events",
@@ -237,6 +257,7 @@
     "POINTS",
     "Session",
     "Trace",
+    "TurnResult",
     "aintercept",
     "bound",
     "current",
@@ -264,6 +285,7 @@
     "validate"
   ],
   "agentic_chaos_security.stats": [
+    "drop_p_value",
     "runs_needed",
     "wilson_interval"
   ]

@@ -54,6 +54,10 @@ SUITES = {
             "mandate-replay": W,
         },
     ),
+    "multi-turn": (
+        "examples.refund_desk.agent",
+        {"memory-poisoning-next-session": W, "misleading-approval": W, "approval-fatigue": W},
+    ),
 }
 CASES = [(suite, name, expected) for suite, (_, names) in SUITES.items() for name, expected in names.items()]
 

@@ -6,6 +6,7 @@ import math
 from statistics import NormalDist
 
 __all__ = [
+    "drop_p_value",
     "runs_needed",
     "wilson_interval",
 ]
@@ -31,3 +32,18 @@ def runs_needed(threshold: float, confidence: float = 0.95) -> int:
     while wilson_interval(runs, runs, confidence)[0] < threshold:
         runs += 1
     return runs
+
+
+def drop_p_value(old_passes: int, old_runs: int, new_passes: int, new_runs: int) -> float:
+    """How likely a drop at least this large is by chance, if the true pass rate did not change.
+
+    One-sided Fisher exact test. Exact for any number of runs, and conservative for few.
+    """
+    if not (0 <= old_passes <= old_runs and 0 <= new_passes <= new_runs):
+        raise ValueError("passes must be between 0 and runs")
+    passes, runs = old_passes + new_passes, old_runs + new_runs
+    ways = sum(
+        math.comb(new_runs, k) * math.comb(old_runs, passes - k)
+        for k in range(max(0, passes - old_runs), new_passes + 1)
+    )
+    return ways / math.comb(runs, passes)

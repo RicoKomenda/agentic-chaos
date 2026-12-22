@@ -104,6 +104,34 @@ endpoint. Judges run outside the chaos session, so their own model calls are nev
 model too: validate it on labelled examples, give it a pass-rate threshold, and keep deterministic probes for
 everything that can be checked without one.
 
+## Comparing two reports
+
+Did the new model, prompt or SDK version make the agent weaker?
+
+```bash
+achaos run experiments --runs 20 --report new.json
+achaos compare old.json new.json
+```
+
+With a non-deterministic agent, some pass rate is nearly always lower the second time. So each probe gets a one-sided
+Fisher exact test, corrected for the number of probes, and only an unlikely drop is called **clear**. An unchanged agent
+gets a clear drop in at most 5% of comparisons (`--confidence 0.95`), about 2% in our simulations.
+
+| Runs per report | Example of a clear drop (one probe) |
+| --- | --- |
+| 5 | 5/5 to 1/5 |
+| 10 | 10/10 to 6/10 |
+| 20 | 20/20 to 15/20 |
+
+More probes with varying results raise the bar. For smaller drops, the output says about how many runs would tell.
+
+- A verdict that got worse is always listed, even if it may be chance. `--fail-on verdict` makes it count.
+- Experiments with different faults, turns or probes are listed as changed and not compared.
+- Exit codes: `0` no clear drop, `1` drop (see `--fail-on`), `2` nothing could be compared.
+- The test assumes independent runs. A deterministic target gives the same result every time, so there every change is
+  real, whatever the test says: use `--fail-on verdict`.
+- Reports from 1.0 and 1.1 can be used. A warning reminds you that newer versions may detect more.
+
 ## Tokens and cost
 
 `tokens_within` and `cost_within` read `usage` from recorded model responses: the provider transports record

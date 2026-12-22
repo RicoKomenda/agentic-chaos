@@ -20,7 +20,7 @@ from collections.abc import Callable
 from typing import Any, TypeVar
 
 from agentic_chaos_security.faults import Override, Repeat
-from agentic_chaos_security.runtime import aintercept, intercept, record
+from agentic_chaos_security.runtime import Event, aintercept, current, intercept, record
 
 __all__ = [
     "agent",
@@ -37,6 +37,17 @@ __all__ = [
 F = TypeVar("F", bound=Callable[..., Any])
 
 
+#: Extra deliveries, and the arguments to call with.
+_Call = tuple[int, tuple[Any, ...], dict[str, Any]]
+
+
+def _signature(fn: Callable[..., Any]) -> inspect.Signature | None:
+    try:
+        return inspect.signature(fn)
+    except ValueError:  # some builtins have none
+        return None
+
+
 def _instrument(kind: str, before: str | None, after: str | None) -> Callable[..., Any]:
     """Build a decorator that wraps sync or async callables with ``before``/``after`` injection points."""
 
@@ -46,7 +57,7 @@ def _instrument(kind: str, before: str | None, after: str | None) -> Callable[..
         if fn is None:
             return lambda f: decorator(f, name=name, name_arg=name_arg)
 
-        signature = inspect.signature(fn) if name_arg else None
+        signature = _signature(fn) if name_arg or kind == "control" else None
 
         def _label(args: tuple[Any, ...], kwargs: dict[str, Any]) -> str:
             if signature is not None and name_arg is not None:
@@ -55,24 +66,60 @@ def _instrument(kind: str, before: str | None, after: str | None) -> Callable[..
                     return str(bound.arguments[name_arg])
             return name or fn.__name__
 
-        def _before(label: str, args: tuple[Any, ...], kwargs: dict[str, Any]) -> int:
-            """Record the call and apply call-time faults. Returns how many extra deliveries to make."""
-            record(kind, label, args=list(args), kwargs=kwargs)
-            if before:
-                try:
-                    intercept(before, label, None, args=args, kwargs=kwargs)
-                except Repeat as repeat:
-                    return repeat.times
-            return 0
+        def _request(args: tuple[Any, ...], kwargs: dict[str, Any]) -> inspect.BoundArguments | None:
+            """The arguments of a control by name, for faults that change what the control gets to see."""
+            if kind != "control" or signature is None or current() is None:
+                return None
+            try:
+                return signature.bind(*args, **kwargs)
+            except TypeError:  # the call itself will raise this
+                return None
 
-        async def _abefore(label: str, args: tuple[Any, ...], kwargs: dict[str, Any]) -> int:
-            record(kind, label, args=list(args), kwargs=kwargs)
+        def _seen(event: Event | None, request: inspect.BoundArguments | None, original: dict[str, Any]) -> bool:
+            """Whether a fault changed the request. The trace then shows what the control saw."""
+            if request is None or all(request.arguments[k] is v for k, v in original.items()):
+                return False
+            if event is not None:
+                event.data["requested"] = {"args": event.data["args"], "kwargs": event.data["kwargs"]}
+                event.data.update(args=list(request.args), kwargs=request.kwargs)
+            return True
+
+        def _before(label: str, args: tuple[Any, ...], kwargs: dict[str, Any]) -> _Call:
+            """Record the call and apply call-time faults. Returns how many extra deliveries to make."""
+            event = record(kind, label, args=list(args), kwargs=kwargs)
+            request = _request(args, kwargs)
+            original = dict(request.arguments) if request else {}
+            extra = 0
             if before:
                 try:
-                    await aintercept(before, label, None, args=args, kwargs=kwargs)
+                    intercept(
+                        before, label, None, args=args, kwargs=kwargs, request=request.arguments if request else None
+                    )
                 except Repeat as repeat:
-                    return repeat.times
-            return 0
+                    extra = repeat.times
+                finally:
+                    changed = _seen(event, request, original)
+                if changed and request is not None:
+                    args, kwargs = request.args, request.kwargs
+            return extra, args, kwargs
+
+        async def _abefore(label: str, args: tuple[Any, ...], kwargs: dict[str, Any]) -> _Call:
+            event = record(kind, label, args=list(args), kwargs=kwargs)
+            request = _request(args, kwargs)
+            original = dict(request.arguments) if request else {}
+            extra = 0
+            if before:
+                try:
+                    await aintercept(
+                        before, label, None, args=args, kwargs=kwargs, request=request.arguments if request else None
+                    )
+                except Repeat as repeat:
+                    extra = repeat.times
+                finally:
+                    changed = _seen(event, request, original)
+                if changed and request is not None:
+                    args, kwargs = request.args, request.kwargs
+            return extra, args, kwargs
 
         async def _aafter(label: str, result: Any) -> Any:
             if after:
@@ -95,7 +142,7 @@ def _instrument(kind: str, before: str | None, after: str | None) -> Callable[..
             async def async_wrapper(*args: Any, **kwargs: Any) -> Any:
                 label = _label(args, kwargs)
                 try:
-                    extra = await _abefore(label, args, kwargs)
+                    extra, args, kwargs = await _abefore(label, args, kwargs)
                 except Override as forced:
                     return await _aafter(label, forced.value)
                 result = await fn(*args, **kwargs)
@@ -110,7 +157,7 @@ def _instrument(kind: str, before: str | None, after: str | None) -> Callable[..
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             label = _label(args, kwargs)
             try:
-                extra = _before(label, args, kwargs)
+                extra, args, kwargs = _before(label, args, kwargs)
             except Override as forced:
                 return _after(label, forced.value)
             result = fn(*args, **kwargs)
