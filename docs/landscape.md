@@ -17,7 +17,7 @@
 - [deepankarm/agent-chaos](https://github.com/deepankarm/agent-chaos) (Python, Apache-2.0): scenario/variant model, LLM, tool and user-input faults, DeepEval / Pydantic Evals assertions, fuzzing.
 - [reaatech/agent-chaos](https://github.com/reaatech/agent-chaos) (TypeScript, MIT): middleware fault injection between agents and tools, YAML scenarios.
 - [Rightbrain: Agentic Chaos](https://rightbrain.ai/resources/agentic-chaos/): deterministic, seeded fault injection as a feature of an agent runtime.
-- Chaos for agent frameworks is also an active research topic: AgentChaos (programmatic HTTP-layer fault injection into multi-agent systems), *Assessing and Enhancing the Robustness of LLM-based Multi-Agent Systems Through Chaos Engineering* (arXiv 2505.03096), ReliabilityBench.
+- Chaos for agent frameworks is also an active research topic: what fails in real MCP servers and for how long ([arXiv 2610.32555](https://arxiv.org/abs/2610.32555)), AgentChaos (programmatic HTTP-layer fault injection into multi-agent systems), *Assessing and Enhancing the Robustness of LLM-based Multi-Agent Systems Through Chaos Engineering* (arXiv 2505.03096), ReliabilityBench.
 
 ## Agent security research and testing
 

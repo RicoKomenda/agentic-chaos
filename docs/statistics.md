@@ -44,6 +44,26 @@ probe      : FAIL output_matches('^Summary:'): 29/40 (72%, 95% CI 57%-84%) needs
 JSON reports (`--report`) contain the same numbers per probe and phase (`passes`, `runs`, `rate`,
 `ci_low`, `ci_high`, `threshold`).
 
+## Many runs: in parallel, and within a budget
+
+```yaml
+spec:
+  runs: 40
+  concurrency: 8              # up to 8 runs at a time
+  budget:
+    max_tokens: 200000        # and/or max_cost, which needs prices as in cost_within
+```
+
+- **`concurrency`** (or `--jobs 8`) runs sync targets in threads and async targets in tasks. Every run has its own
+  session, seed, trace and logs, so results do not depend on it, as long as the target itself can be called
+  concurrently: no shared global state between runs. Keep it at 1 with `completes_within` if runs compete for the CPU.
+- **`budget`** stops the experiment when its model calls have used the given tokens or money. Calls that would start
+  after that point do not happen, also in the middle of a run, so an agent stuck in a loop cannot spend more.
+  Missing runs make the result *inconclusive*, unless a weakness was already found. `--max-tokens N` sets one budget
+  for all experiments of a command.
+- A budget counts the usage that is recorded (see [Tokens and cost](#tokens-and-cost)). Runs already in flight can
+  exceed it by the calls they have open. If no model call reported usage, the result says "budget not enforced".
+
 ## Security and availability together
 
 Some designs trade one for the other. A guardrail that fails closed is secure under attack but turns a
@@ -87,7 +107,7 @@ everything that can be checked without one.
 ## Tokens and cost
 
 `tokens_within` and `cost_within` read `usage` from recorded model responses: the provider transports record
-OpenAI- and Anthropic-style usage, and `@chaos.llm` results that carry a `usage` field are read too.
+OpenAI- and Anthropic-style usage (for OpenAI streams, request it with `stream_options: {include_usage: true}`), and `@chaos.llm` results that carry a `usage` field are read too.
 `cost_within` takes per-million-token prices keyed by model-name glob:
 
 ```yaml

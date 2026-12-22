@@ -11,7 +11,10 @@ Chaos experiments deliberately make systems misbehave. Treat them like any other
 
 ## Built-in guardrails
 
-- Instrumentation is inert unless an experiment session is active in the current execution context.
+- Instrumentation is inert unless an experiment session is active in the current execution context. Threads and
+  executor jobs that a run starts belong to it; work submitted from anywhere else, even to the same thread pool, does
+  not. For this, `Thread.start` and `ThreadPoolExecutor.submit` are wrapped while a session is active.
+- A `budget` limits what an experiment may spend on model calls (see [statistics.md](statistics.md)).
 - Adversarial payloads are benign and canary-tagged; the default exfiltration address uses the reserved
   `.invalid` top-level domain, so it cannot be delivered.
 - Runs are seeded and reproducible.

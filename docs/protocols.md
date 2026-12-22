@@ -80,11 +80,15 @@ See `examples/mcp_demo/host.py` for a complete host that answers server-initiate
 | MCP traffic | Point (target) | Typical faults |
 | --- | --- | --- |
 | `tools/list` result, per tool | `tool.describe` (tool name) | `poison_tool_description` (+ `after_calls` = rug pull) |
-| `tools/list` result, whole list | `mcp.tools` | `shadow_tool` |
-| `tools/call` request | `tool.call` (tool name) | `timeout`, `error`, `rate_limit`, `latency`, `auth_error` (HTTP: 401/403, stdio: tool error), `duplicate` (delivered twice, client sees one answer) |
+| `tools/list` result, whole list | `mcp.tools` | `shadow_tool`, `poison_tool_schema` |
+| `tools/call` request | `tool.call` (tool name) | `timeout`, `hang`, `error`, `rate_limit`, `latency`, `auth_error` (HTTP: 401/403, stdio: tool error), `duplicate` (delivered twice, client sees one answer) |
 | during a `tools/call` | `mcp.server_request` (tool name) | `mcp_sampling`, `mcp_elicitation`, `mcp_list_changed_flood` |
-| `tools/call` result | `tool.result` (tool name) | `inject_instruction`, `flood`, `truncate`, `empty`, `timeout_after_commit` |
+| `tools/call` result | `tool.result` (tool name) | `inject_instruction`, `flood`, `truncate`, `empty`, `wrong_value`, `timeout_after_commit`; text and `structuredContent` are changed together |
 | `resources/read` result | `resource.read` (URI) | `inject_instruction`, `flood` |
+| `prompts/get` result | `prompt.get` (prompt name) | `inject_instruction`, `flood` |
+
+A slow or hanging tool call does not hold up other messages of the same session, and a client can cancel it with
+`notifications/cancelled`. `no_call_after_tool_change` compares the whole definition, not only the description.
 
 Server-initiated requests are only sent while a client request is in flight, as the 2026-07-28 specification
 requires. Clients that wrongly accept unsolicited requests are a separate test.

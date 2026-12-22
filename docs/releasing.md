@@ -15,7 +15,7 @@ Releases are built and published by `.github/workflows/release.yml` when a versi
 
 1. Update `version` in `pyproject.toml` (the package reads its version from its metadata).
 2. Move the `Unreleased` entries in `CHANGELOG.md` under a heading for the new version.
-3. Commit, then push a signed tag that matches the version: `git tag -s v1.0.0 -m v1.0.0 && git push origin v1.0.0`.
+3. Commit, then push a signed tag that matches the version: `git tag -s v1.1.0 -m v1.1.0 && git push origin v1.1.0`.
 4. The workflow:
    - checks that the tag matches the package version,
    - runs the test suite,
@@ -27,7 +27,7 @@ Releases are built and published by `.github/workflows/release.yml` when a versi
 ## Verifying a release
 
 ```bash
-gh attestation verify agentic_chaos_security-1.0.0-py3-none-any.whl --repo RicoKomenda/agentic-chaos
+gh attestation verify agentic_chaos_security-1.1.0-py3-none-any.whl --repo RicoKomenda/agentic-chaos
 ```
 
 The GitHub Action is versioned by the same tags. Move the major tag (`v1`) after each release so that

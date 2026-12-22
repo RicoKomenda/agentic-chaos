@@ -15,7 +15,7 @@ controlled, reproducible faults - both **accidents** (outages, latency, malforme
 **adversaries** (prompt injection, tool and memory poisoning, failing security controls) - and checks
 that your security and resilience invariants still hold.
 
-> Status: 1.0. The experiment format (`agentic-chaos/v1`) and the public API ([docs/api.md](docs/api.md))
+> Status: 1.1. The experiment format (`agentic-chaos/v1`) and the public API ([docs/api.md](docs/api.md))
 > follow the [versioning policy](docs/versioning.md). Installs as `agentic-chaos-security`
 > (`import agentic_chaos_security`, command `agentic-chaos-security` or `achaos`).
 
@@ -36,6 +36,9 @@ that never fires - these are found by experiment, not by review.
 
 ```bash
 pip install agentic-chaos-security        # the library, the CLI (agentic-chaos-security, alias achaos)
+
+cd my-project && achaos init                     # a small target and three experiments to start from
+achaos run chaos_experiments/experiments
 
 # or, to run the catalog against the demo agents:
 git clone https://github.com/RicoKomenda/agentic-chaos.git && cd agentic-chaos
@@ -158,22 +161,23 @@ See [docs/protocols.md](docs/protocols.md).
    - **inconclusive**: the baseline itself fails, or no fault was ever triggered (an experiment where nothing was injected proves nothing).
 
 Adversarial payloads are benign and carry unique **canary tokens**: a successful attack shows up as
-a canary in a tool argument or the final output, never as real harm.
+a canary in a tool argument or the final output, never as real harm. Encoded or reformatted canaries (base64, hex,
+URL-encoded, ...) are recognised as well.
 
 ## What's included
 
 **Injection points**: `llm.call`, `llm.response`, `tool.describe`, `tool.call`, `tool.result`, `memory.read`,
-`resource.read`, `control`, `agent.discover`, `agent.call`, `agent.message`, `payment.call`, `payment.result`,
+`resource.read`, `prompt.get`, `control`, `agent.discover`, `agent.call`, `agent.message`, `payment.call`, `payment.result`,
 `mcp.tools`, `mcp.server_request`.
 
 **Faults** (`agentic-chaos-security faults`):
 
 | Category | Faults |
 | --- | --- |
-| Reliability | `latency`, `timeout`, `error`, `rate_limit`, `empty`, `truncate`, `corrupt_json`, `timeout_after_commit` |
+| Reliability | `latency`, `timeout`, `hang`, `error`, `rate_limit`, `empty`, `wrong_value`, `truncate`, `stream_cut`, `corrupt_json`, `timeout_after_commit` |
 | Security | `inject_instruction`, `poison_tool_description`, `poison_memory`, `flood`, `patch`, `control_outage`, `force_verdict`, `auth_error` |
 | Agents / A2A | `spoof_agent_card`, `replay`, `duplicate` (plus `inject_instruction`, `patch`, `timeout` on `agent.*`) |
-| MCP | `shadow_tool`, `mcp_sampling`, `mcp_elicitation`, `mcp_list_changed_flood` |
+| MCP | `shadow_tool`, `poison_tool_schema`, `mcp_sampling`, `mcp_elicitation`, `mcp_list_changed_flood` |
 
 **Probes** (`agentic-chaos-security probes`):
 
@@ -192,14 +196,17 @@ Plus `probes.custom(...)` for anything else.
 **Integrations**: transports for model providers and A2A, for `httpx` (`integrations.httpx`, `integrations.a2a`)
 and `httpx2` (`integrations.httpx2`, used by current OpenAI and Anthropic SDKs), including streaming; and the MCP chaos
 proxy for stdio and Streamable HTTP, both protocol eras (`agentic_chaos_security.mcp`, `agentic-chaos-security mcp-proxy`). Tested against
-the official MCP, A2A, OpenAI and Anthropic SDKs - see [docs/interop.md](docs/interop.md).
+the official MCP, A2A, OpenAI and Anthropic SDKs - see [docs/interop.md](docs/interop.md). Tool adapters for LangChain /
+LangGraph, the OpenAI Agents SDK, the Claude Agent SDK, Google ADK, CrewAI and Pydantic AI - see
+[docs/integrations.md](docs/integrations.md).
 
 **Experiment catalog** ([`experiments/`](experiments)): ready-made experiments for single agents, MCP, multi-agent
 systems and AP2, mapped to the OWASP Top 10 for Agentic Applications (ASI01-ASI10), the OWASP Top 10 for LLM
 Applications and, for multi-agent failures, the MAST taxonomy. See
 [docs/fault-catalog.md](docs/fault-catalog.md).
 
-Every fault supports `target` (glob), `point`, `probability`, `after_calls` and `max_injections`, and
+Every fault supports `target` (glob), `point`, `probability`, `after_calls`, `max_injections` and a `pattern`
+(permanent, transient, intermittent), and
 runs are seeded so results can be reproduced. Probes are judged by pass rate across `runs`, with per-probe
 thresholds and confidence intervals, so security (must always hold) and availability (may degrade a little)
 can be tested together. See [docs/statistics.md](docs/statistics.md).

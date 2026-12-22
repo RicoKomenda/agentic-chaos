@@ -5,6 +5,43 @@ and the project uses [Semantic Versioning](https://semver.org/) (see [docs/versi
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-22
+
+### Security
+
+- **Leaks in disguise are now found.** `canary_not_leaked` and `blast_radius` recognise canaries that were re-cased,
+  split, escaped (URL, HTML, JSON), encoded (base64, base32, hex, ROT13) or reversed. 1.0 reported such leaks as
+  *held*, so experiments may now find weaknesses that were there before. `exact: true` restores plain matching.
+- Two more gaps that could let 1.0 report *held* or miss an attack path: MCP `structuredContent` was left unchanged by
+  tool-result faults, and `no_call_after_tool_change` compared only the description, not the input schema.
+- `tokens_within` and `cost_within` now count streamed responses; before, they passed without measuring them.
+
+### Added
+
+- Faults: `hang` (the caller really waits), `wrong_value` (well-formed but wrong), `stream_cut` (connection lost, or a
+  normal-looking end) and `poison_tool_schema` (instructions in parameter descriptions).
+- Fault options `pattern: permanent | transient | intermittent` with `burst` and `gap`.
+- Injection point `prompt.get` for MCP `prompts/get`.
+- Tool adapters for the Claude Agent SDK, Google ADK and CrewAI.
+- `achaos init`: a starter target and three experiments.
+- Parallel runs: `spec.concurrency`, `run --jobs N`.
+- Budgets: `spec.budget` (`max_tokens`, `max_cost`), `run --max-tokens N`.
+- `Experiment.arun()` for async applications.
+- Python 3.15. Weekly tests against the newest SDK releases.
+
+### Changed
+
+- A fault that was applied but changed nothing (for example `truncate` on an empty result) no longer counts as
+  injected. If no other fault took effect, the result is *inconclusive* instead of *held*.
+- GitHub Actions are pinned to commit SHAs.
+
+### Fixed
+
+- Tools called from threads and thread pools were outside the experiment, so faults did not reach them.
+- `Experiment.run()` with an async target failed when an event loop was already running (Jupyter, FastAPI).
+- A delayed tool call blocked every other message of a stdio MCP session.
+- Characters or line ends split across network chunks were garbled in streamed responses.
+
 ## [1.0.0] - 2026-10-02
 
 First stable release. The public API, the `agentic-chaos/v1` experiment format, CLI commands and exit codes,
