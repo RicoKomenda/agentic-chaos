@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.10"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
@@ -173,7 +173,7 @@ wheels = [
 
 [[package]]
 name = "anthropic"
-version = "2.24.0"
+version = "2.25.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -188,9 +188,9 @@ dependencies = [
     { name = "truststore", marker = "sys_platform == 'darwin' or sys_platform == 'win32'" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ae/30/be39cf75fe686e41a9d876737031fa502317339c13b6e0c0163996299453/anthropic-2.24.0.tar.gz", hash = "sha256:bb6f35e449a472d7ae2997c4228e4e6b61b88260e0a4f92ac7b1e0e5f63d2c4b", size = 2475549, upload-time = "2026-12-21T19:32:28.11Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/31/94/a4b57d2f5cf40b4c63b06320da3e382cd7c663b1ebcbdc572916ee46b5cb/anthropic-2.25.0.tar.gz", hash = "sha256:9e0c638dd9a94676220197762e23d85757c2e176e58100b8a3d46d1e99dcd6b5", size = 2526677, upload-time = "2026-12-22T18:34:01.62Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7a/01/b28eea28d50f296d48c7e93dafc6df221248efc22c5876fd867b623f1888/anthropic-2.24.0-py3-none-any.whl", hash = "sha256:41f9a0a83715a6eb117717a4050ea7f81e20a9699413bc57de7787f68101425e", size = 3238490, upload-time = "2026-12-21T19:32:26.095Z" },
+    { url = "https://files.pythonhosted.org/packages/e6/8a/7ac63290666f8aaa5899d4dee6e89cf8d75076160d3c593a8af5c31b89f7/anthropic-2.25.0-py3-none-any.whl", hash = "sha256:59470fb899e8312fccb0b63314d97787f8b5ac2b2298cf4c8c21afd29a010f2e", size = 3326000, upload-time = "2026-12-22T18:33:59.467Z" },
 ]
 
 [[package]]
@@ -627,7 +627,7 @@ wheels = [
 
 [[package]]
 name = "claude-agent-sdk"
-version = "0.2.202"
+version = "0.2.205"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -637,13 +637,13 @@ dependencies = [
     { name = "sniffio" },
     { name = "typing-extensions", marker = "python_full_version < '3.11'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/77/c0/6a511de6b0c0b995bebc165d785c5083e2036d0207bc2231d29ca81a96b2/claude_agent_sdk-0.2.202.tar.gz", hash = "sha256:e35b6e3eede71c9289fe3f42ba002b2e058bbde58a81abe16bc48781ff1f66ff", size = 459032, upload-time = "2026-12-22T06:44:37.385Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b3/43/735839ee66261422d6ce1b87a9427cd3b148de66e2c357c3050c69ceb88c/claude_agent_sdk-0.2.205.tar.gz", hash = "sha256:6dd393ba1486fdaf1570f74bff1e582f03502d6466f4503899c8249633f7dbb6", size = 463973, upload-time = "2026-12-24T04:37:32.482Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1f/48/02806f53d4b7eea9f0713912086cd5b2bcf7cf23a906079e1ddaf9aaad74/claude_agent_sdk-0.2.202-py3-none-macosx_11_0_arm64.whl", hash = "sha256:377ae129d9b481653883c8dfb695c4824680c352e8e65e57926abde5360022d5", size = 151439450, upload-time = "2026-12-22T06:44:44.312Z" },
-    { url = "https://files.pythonhosted.org/packages/67/a2/9be73d55d590b2fa90e989663e38b5fb4e9e61a36e0ea62c0df99ffc58bc/claude_agent_sdk-0.2.202-py3-none-macosx_11_0_x86_64.whl", hash = "sha256:fe0d039c7688e2ffa6c8c996b16c12bbee9305b182bfb8cec71f3f64ca21c6ca", size = 152667889, upload-time = "2026-12-22T06:44:50.862Z" },
-    { url = "https://files.pythonhosted.org/packages/1c/38/c6ccd9558f8e6fc53a7b1cadcb9ec59bba502f014b4d02779fd980b504e2/claude_agent_sdk-0.2.202-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:31a3b9a5d0ef6139c2dc62a8ce7945f0f03e06a1e1981a75ef2d99352da1a0b1", size = 160537450, upload-time = "2026-12-22T06:44:57.264Z" },
-    { url = "https://files.pythonhosted.org/packages/ce/fc/0ed0c3cf61cb818add40ddf2c538ea675e126ecc2cd92e638e7652ff7106/claude_agent_sdk-0.2.202-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:4a0bfaea731294e5a9e72c1523d30abbbb7cb2c78cfc2d31df99caad17c46439", size = 158336731, upload-time = "2026-12-22T06:45:03.894Z" },
-    { url = "https://files.pythonhosted.org/packages/dc/e8/74f74eab9c06c014c77a663098e73a403a3926b2c78ae999420f842e874e/claude_agent_sdk-0.2.202-py3-none-win_amd64.whl", hash = "sha256:32d8763ecc9c78f849ba98e8b927a0ac3e4d67aa6ac5de4635c34cc908a2f20b", size = 161035981, upload-time = "2026-12-22T06:45:10.842Z" },
+    { url = "https://files.pythonhosted.org/packages/30/d1/955ffaec8f75758d9e6805322be947bc506524ad7af3b16fb3bff854220c/claude_agent_sdk-0.2.205-py3-none-macosx_11_0_arm64.whl", hash = "sha256:d444f2eb02c3af346aed5b34b4631778f4dca2527e5d670125b43efc876391da", size = 151486669, upload-time = "2026-12-24T04:37:38.047Z" },
+    { url = "https://files.pythonhosted.org/packages/53/36/a7d4a1e2f2f4e4da38748db0a3e5050433f0c5288214e8831e1fa3709df3/claude_agent_sdk-0.2.205-py3-none-macosx_11_0_x86_64.whl", hash = "sha256:fb5b4c846c4eed689276bf4971dacd98370640384d4079b747a36ddb6c471bc1", size = 152735222, upload-time = "2026-12-24T04:37:43.188Z" },
+    { url = "https://files.pythonhosted.org/packages/89/c6/e9eab4941bb51267313f0577715f2aabbe4caf01ce68b89675c98dd2159f/claude_agent_sdk-0.2.205-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:c6e9fb6d6eac3a9b5486aac2e7f34ee13807b5022f869f77199752b62e2f1ade", size = 160586342, upload-time = "2026-12-24T04:37:48.438Z" },
+    { url = "https://files.pythonhosted.org/packages/2f/9a/d850ff6fa0a7bea49192bec8320ba8eae0c3d2404c1a44dcff28380104ee/claude_agent_sdk-0.2.205-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:54c62ab2fca0ba1ecb5c6b90949e2bd67a0de24390534252a5170a984974ffa8", size = 158380888, upload-time = "2026-12-24T04:37:54.521Z" },
+    { url = "https://files.pythonhosted.org/packages/b2/57/e637f4c8bf4add7de33727000405f4e9dc814ab8185fd3b51de18fdf3221/claude_agent_sdk-0.2.205-py3-none-win_amd64.whl", hash = "sha256:93705641da3be6169cd3320677a9fede05d81e3ca188e613d7d6de4c4b46ba8c", size = 161077472, upload-time = "2026-12-24T04:38:00.401Z" },
 ]
 
 [[package]]
@@ -2976,7 +2976,7 @@ wheels = [
 
 [[package]]
 name = "openai"
-version = "3.74.1"
+version = "3.76.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -2988,14 +2988,14 @@ dependencies = [
     { name = "sniffio" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a8/82/f4d18754e319b8624270c2203045458900114e8f5c552339c3bb86ed9b88/openai-3.74.1.tar.gz", hash = "sha256:d929e767ec9f855e329778ec1d2b10e6620808d7abe2665a70612ce3c33f63ba", size = 2742555, upload-time = "2026-12-18T21:49:52.577Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b5/6e/ef3676470109552dd10d01c767ac68cb1cdcf8cef4c0ec08509b9920d43c/openai-3.76.1.tar.gz", hash = "sha256:04d08c01d7ed55cee7adb92476b4832f17f153e361acd8c7beb7f719cde89201", size = 2804357, upload-time = "2026-12-23T03:13:13.377Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b3/a5/1769fc64d784b4678f0d7b385aad5fd2789edcfa3cd4423bdfb2ee64c579/openai-3.74.1-py3-none-any.whl", hash = "sha256:9ec74ea45877387c6eb84c18eeedf2b7ca1327cd164d1a3abe1cb0d36cd28c6a", size = 2793669, upload-time = "2026-12-18T21:49:50.464Z" },
+    { url = "https://files.pythonhosted.org/packages/f3/61/ece77de9ae7836ad65189d32c01ad19cb646e65fb3255d77ba7e7c919796/openai-3.76.1-py3-none-any.whl", hash = "sha256:7f19d5b371e35f9b95d78b1c2102ce50081dae78ff322d920bdc5b1a9de25eb8", size = 2812457, upload-time = "2026-12-23T03:13:11.474Z" },
 ]
 
 [[package]]
 name = "openai-agents"
-version = "0.29.0"
+version = "0.30.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "certifi" },
@@ -3017,9 +3017,9 @@ dependencies = [
     { name = "urllib3" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a0/87/8d4bfdacd2c7c1f79ed55d0b72332c3ffd408472ca0177209566e029f378/openai_agents-0.29.0.tar.gz", hash = "sha256:34202404e5b3a9f337dbb9602b33a8d7839df0a07da15f7863586679570142fe", size = 7665388, upload-time = "2026-12-21T21:17:41.803Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ad/2d/80b705d2e932e3b66d83c829e0e05aa9e6484366fc01aeea619f9b4cdbb7/openai_agents-0.30.0.tar.gz", hash = "sha256:9070b0b252d378b6eabb878919dce19c544f2b51df22b11e7986d9bbc9840dde", size = 7987236, upload-time = "2026-12-24T08:37:04.805Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/17/76/0a4e205f4723801c451626c29257a951c91ad1f20af8822ea1bf31485dde/openai_agents-0.29.0-py3-none-any.whl", hash = "sha256:350076c05c347db3ce0c5a636e86d0745b110002cbff9a2907919c9f1643235b", size = 1362234, upload-time = "2026-12-21T21:17:40.1Z" },
+    { url = "https://files.pythonhosted.org/packages/4f/e7/c6854f1c58ae95c521bb403c62a97e511c0a2e2db0fdd1a06fa859e63235/openai_agents-0.30.0-py3-none-any.whl", hash = "sha256:2f4fdc86959b1ead3ab3e01c5d7213c6067f883d3fad9da39ba8294c407f6d23", size = 1425227, upload-time = "2026-12-24T08:37:02.846Z" },
 ]
 
 [[package]]
@@ -4656,11 +4656,11 @@ wheels = [
 
 [[package]]
 name = "types-pyyaml"
-version = "6.0.12.20261220"
+version = "6.0.12.20261229"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/a8/15/2448ba21f33c8a1b1eef7fdc2626dee3064bf46c0d285def28b110db4b8e/types_pyyaml-6.0.12.20261220.tar.gz", hash = "sha256:3b04312cb013424b07765f8ab386cd26b5e2b7f22026afe2ea74e3992726067e", size = 19436, upload-time = "2026-12-20T07:17:30.204Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8d/fa/8fc5e1e62199766c0f8adb36989f709061564b1b882ba3fe7153d46ac3ec/types_pyyaml-6.0.12.20261229.tar.gz", hash = "sha256:2b66296b12c4d482ef45177a6a3011bc6e2fb75b44cca14e772ceb39a669ffb4", size = 20001, upload-time = "2026-12-29T08:54:32.136Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/36/78/3c3a46c49bddee9391e86f327088e5a052f188d47f92b5e1b91a7f82ab3f/types_pyyaml-6.0.12.20261220-py3-none-any.whl", hash = "sha256:d64bf06d1c034cfbf3c9abebefdb3df3432511e21703a2225322b1d7f973feee", size = 21498, upload-time = "2026-12-20T07:17:29.359Z" },
+    { url = "https://files.pythonhosted.org/packages/6a/cd/a01a1b9e5fa0224127155b005f926c0742e4eb46b240fa1a38f0f831800c/types_pyyaml-6.0.12.20261229-py3-none-any.whl", hash = "sha256:2e12e227d5c8715aaa9347c150ea0605b04fbb86d136167cdd54341acc690a6f", size = 21604, upload-time = "2026-12-29T08:54:31.402Z" },
 ]
 
 [[package]]
